@@ -5,34 +5,38 @@ import { generateClient } from "aws-amplify/data";
 const client = generateClient<Schema>();
 
 function App() {
-  const [todos, setTodos] = useState<Array<Schema["Todo"]["type"]>>([]);
+  const [locations, setLocations] = useState<
+    Array<Schema["Location01"]["type"]>
+  >([]);
 
   useEffect(() => {
-    client.models.Todo.observeQuery().subscribe({
-      next: (data) => setTodos([...data.items]),
+    const sub = client.models.Location01.observeQuery().subscribe({
+      next: (data) => setLocations([...data.items]),
     });
+    return () => sub.unsubscribe();
   }, []);
 
-  function createTodo() {
-    client.models.Todo.create({ content: window.prompt("Todo content") });
+  function createLocation() {
+    const name = window.prompt("Location name");
+    if (!name) return;
+    client.models.Location01.create({ name });
+  }
+
+  function deleteLocation(id: string) {
+    client.models.Location01.delete({ id });
   }
 
   return (
     <main>
-      <h1>My todos</h1>
-      <button onClick={createTodo}>+ new</button>
+      <h1>Locations</h1>
+      <button onClick={createLocation}>+ new</button>
       <ul>
-        {todos.map((todo) => (
-          <li key={todo.id}>{todo.content}</li>
+        {locations.map((location) => (
+          <li key={location.id} onClick={() => deleteLocation(location.id)}>
+            {location.name}
+          </li>
         ))}
       </ul>
-      <div>
-        🥳 App successfully hosted. Try creating a new todo.
-        <br />
-        <a href="https://docs.amplify.aws/react/start/quickstart/#make-frontend-updates">
-          Review next step of this tutorial.
-        </a>
-      </div>
     </main>
   );
 }
