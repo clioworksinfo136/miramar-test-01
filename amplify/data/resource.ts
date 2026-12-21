@@ -86,6 +86,21 @@ const schema = a.schema({
       Equipment: a.string(),
     })
     .authorization((allow) => [allow.publicApiKey()]),
+
+  Track: a
+    .model({
+      track: a.integer().required(),
+      geometry: a.string().default("line"),
+      ft2: a.float(),
+      yd2: a.float(),
+      unitprice: a.float(),
+      totalprice: a.float(),
+      quan: a.float(),
+      width: a.float(),
+      value: a.float(),
+      numpoint: a.integer(),
+    })
+    .authorization((allow) => [allow.publicApiKey()]),
 });
 
 export type Schema = ClientSchema<typeof schema>;
