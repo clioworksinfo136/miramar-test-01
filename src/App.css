@@ -56,12 +56,20 @@
   border-top: 1px solid #ddd;
 }
 
+.page__toolbar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  padding: 6px 120px 8px 24px;
+}
+
 .page__actions {
   flex: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 8px 140px 0 24px;
+  gap: 8px;
 }
 
 button.is-toolbar {
@@ -95,7 +103,6 @@ button.is-toolbar:hover {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 10px;
-  padding: 8px 24px 10px;
 }
 
 .field {

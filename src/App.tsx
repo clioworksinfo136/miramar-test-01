@@ -874,115 +874,122 @@ function App() {
           />
         )}
       </header>
-      <nav className="page__actions">
-        {["+New", "Station", "Compute"].map((label) => (
-          <button
-            key={label}
-            type="button"
-            className="is-toolbar"
-            disabled={label === "+New" && saving}
-            onClick={label === "+New" ? addLocation : undefined}
-          >
-            {label === "+New" && saving ? "Saving…" : label}
-          </button>
-        ))}
+      <div className="page__toolbar">
+        <div className="page__actions">
+          {["+New", "Station", "Compute"].map((label) => (
+            <button
+              key={label}
+              type="button"
+              className="is-toolbar"
+              disabled={label === "+New" && saving}
+              onClick={label === "+New" ? addLocation : undefined}
+            >
+              {label === "+New" && saving ? "Saving…" : label}
+            </button>
+          ))}
+        </div>
+        <div className="page__fields">
+          <label className="field field--date">
+            Date
+            <input
+              type="date"
+              value={entry.date}
+              onChange={(event) =>
+                setEntry((current) => ({ ...current, date: event.target.value }))
+              }
+            />
+          </label>
+          <label className="field field--time">
+            Time
+            <input
+              type="time"
+              value={entry.time}
+              onChange={(event) =>
+                setEntry((current) => ({ ...current, time: event.target.value }))
+              }
+            />
+          </label>
+          <label className="field field--num">
+            Track
+            <input
+              type="number"
+              step="1"
+              value={entry.track}
+              onChange={(event) =>
+                setEntry((current) => ({
+                  ...current,
+                  track: event.target.value,
+                }))
+              }
+            />
+          </label>
+          <label className="field field--category">
+            Category
+            <select
+              value={entry.category}
+              onChange={(event) => {
+                const category = event.target.value;
+                setEntry((current) => {
+                  const stillValid = typeDetails.some(
+                    (row) =>
+                      row.id === current.typeId &&
+                      (!category ||
+                        (row.category ?? "").trim() === category ||
+                        (!!row.categoryId &&
+                          row.categoryId ===
+                            categories.find(
+                              (c) => (c.category ?? "").trim() === category
+                            )?.id))
+                  );
+                  return {
+                    ...current,
+                    category,
+                    typeId: stillValid ? current.typeId : "",
+                  };
+                });
+              }}
+            >
+              <option value="">
+                {categories.length ? "Select a category…" : "No Category rows"}
+              </option>
+              {categories.map((row) => (
+                <option key={row.id} value={(row.category ?? "").trim()}>
+                  {(row.category ?? "").trim()}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field field--type">
+            Type
+            <select
+              value={entry.typeId}
+              onChange={(event) =>
+                setEntry((current) => ({
+                  ...current,
+                  typeId: event.target.value,
+                }))
+              }
+            >
+              <option value="">
+                {!typeDetails.length
+                  ? "No TypeDetail rows"
+                  : visibleTypes.length
+                    ? "Select a type…"
+                    : "No types in this category"}
+              </option>
+              {visibleTypes.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {typeLabel(row)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         {notice && (
           <p className={`page__notice page__notice--${notice.kind}`}>
             {notice.text}
           </p>
         )}
-      </nav>
-
-      <div className="page__fields">
-        <label className="field field--date">
-          Date
-          <input
-            type="date"
-            value={entry.date}
-            onChange={(event) =>
-              setEntry((current) => ({ ...current, date: event.target.value }))
-            }
-          />
-        </label>
-        <label className="field field--time">
-          Time
-          <input
-            type="time"
-            value={entry.time}
-            onChange={(event) =>
-              setEntry((current) => ({ ...current, time: event.target.value }))
-            }
-          />
-        </label>
-        <label className="field field--num">
-          Track
-          <input
-            type="number"
-            step="1"
-            value={entry.track}
-            onChange={(event) =>
-              setEntry((current) => ({ ...current, track: event.target.value }))
-            }
-          />
-        </label>
-        <label className="field field--category">
-          Category
-          <select
-            value={entry.category}
-            onChange={(event) => {
-              const category = event.target.value;
-              setEntry((current) => {
-                const stillValid = typeDetails.some(
-                  (row) =>
-                    row.id === current.typeId &&
-                    (!category ||
-                      (row.category ?? "").trim() === category ||
-                      (!!row.categoryId &&
-                        row.categoryId ===
-                          categories.find(
-                            (c) => (c.category ?? "").trim() === category
-                          )?.id))
-                );
-                return {
-                  ...current,
-                  category,
-                  typeId: stillValid ? current.typeId : "",
-                };
-              });
-            }}
-          >
-            <option value="">
-              {categories.length ? "Select a category…" : "No Category rows"}
-            </option>
-            {categories.map((row) => (
-              <option key={row.id} value={(row.category ?? "").trim()}>
-                {(row.category ?? "").trim()}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field field--type">
-          Type
-          <select
-            value={entry.typeId}
-            onChange={(event) =>
-              setEntry((current) => ({ ...current, typeId: event.target.value }))
-            }
-          >
-            <option value="">
-              {!typeDetails.length
-                ? "No TypeDetail rows"
-                : visibleTypes.length
-                  ? "Select a type…"
-                  : "No types in this category"}
-            </option>
-            {visibleTypes.map((row) => (
-              <option key={row.id} value={row.id}>
-                {typeLabel(row)}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
     </>
   );
