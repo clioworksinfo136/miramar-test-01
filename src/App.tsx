@@ -24,6 +24,10 @@ const MIRAMAR_BOUNDS: [[number, number], [number, number]] = [
   [-80.206119, 25.995410], // north-east
 ];
 
+// Panning range mapped to the horizontal (bottom) and vertical (right) scrollbars.
+const SCROLL_LNG_RANGE: [number, number] = [-80.52, -80.12];
+const SCROLL_LAT_RANGE: [number, number] = [25.90, 26.05];
+
 const BOUNDARY_SOURCE = "miramar-boundary";
 /** The point the user just clicked, before it is saved. */
 const PICKED_COLOR = "#c2185b";
@@ -75,6 +79,8 @@ function typeLabel(row: TypeDetailRow): string {
 }
 
 function App() {
+  const scrollRootRef = useRef<HTMLDivElement>(null);
+  const syncingScrollRef = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const pickedMarkerRef = useRef<mapboxgl.Marker | null>(null);
@@ -294,6 +300,37 @@ function App() {
       userMoved = true;
     });
 
+    const syncScrollbarsFromMap = () => {
+      if (syncingScrollRef.current) return;
+      const root = scrollRootRef.current;
+      if (!root) return;
+      const maxX = root.scrollWidth - root.clientWidth;
+      const maxY = root.scrollHeight - root.clientHeight;
+      if (maxX <= 0 && maxY <= 0) return;
+
+      const center = map.getCenter();
+      const [minLng, maxLng] = SCROLL_LNG_RANGE;
+      const [minLat, maxLat] = SCROLL_LAT_RANGE;
+      const xRatio = Math.min(
+        1,
+        Math.max(0, (center.lng - minLng) / (maxLng - minLng))
+      );
+      const yRatio = Math.min(
+        1,
+        Math.max(0, (maxLat - center.lat) / (maxLat - minLat))
+      );
+
+      syncingScrollRef.current = true;
+      root.scrollLeft = xRatio * maxX;
+      root.scrollTop = yRatio * maxY;
+      requestAnimationFrame(() => {
+        syncingScrollRef.current = false;
+      });
+    };
+
+    map.on("move", syncScrollbarsFromMap);
+    map.on("load", syncScrollbarsFromMap);
+
     // The canvas is sized when the map is built; without this it keeps that
     // first size and leaves the rest of the container blank. Re-fitting after
     // a resize keeps Miramar framed while the layout settles.
@@ -302,6 +339,7 @@ function App() {
       if (!userMoved) {
         map.fitBounds(MIRAMAR_BOUNDS, { padding: 24, duration: 0 });
       }
+      syncScrollbarsFromMap();
     });
     resizeObserver.observe(container);
 
@@ -879,12 +917,38 @@ function App() {
     rulerFeet += distanceFeet(rulerPoints[i - 1], rulerPoints[i]);
   }
 
+  function handleMapScroll() {
+    if (syncingScrollRef.current) return;
+    const root = scrollRootRef.current;
+    const map = mapRef.current;
+    if (!root || !map) return;
+
+    const maxX = root.scrollWidth - root.clientWidth;
+    const maxY = root.scrollHeight - root.clientHeight;
+    if (maxX <= 0 || maxY <= 0) return;
+
+    const [minLng, maxLng] = SCROLL_LNG_RANGE;
+    const [minLat, maxLat] = SCROLL_LAT_RANGE;
+    const lng = minLng + (root.scrollLeft / maxX) * (maxLng - minLng);
+    const lat = maxLat - (root.scrollTop / maxY) * (maxLat - minLat);
+
+    syncingScrollRef.current = true;
+    map.jumpTo({ center: [lng, lat] });
+    syncingScrollRef.current = false;
+  }
+
   return (
     <div className="page">
       {header}
-      <div className="map-root">
-        <div ref={containerRef} className="map-container" />
-        {(measuring || rulerPoints.length > 0) && (
+      <div
+        ref={scrollRootRef}
+        className="map-root"
+        onScroll={handleMapScroll}
+      >
+        <div className="map-scroll-spacer" aria-hidden="true" />
+        <div className="map-sticky-stage">
+          <div ref={containerRef} className="map-container" />
+          {(measuring || rulerPoints.length > 0) && (
           <div className="ruler-hud">
             <span className="ruler-hud__dist">
               {rulerPoints.length < 2
@@ -944,6 +1008,7 @@ function App() {
             />,
             popupState.container
           )}
+        </div>
       </div>
     </div>
   );
