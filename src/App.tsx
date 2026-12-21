@@ -150,24 +150,33 @@ function syncRulerSource(
     | undefined;
   if (!source) return;
 
-  const features: GeoJSON.Feature[] = pts.map((pt) => ({
-    type: "Feature",
-    geometry: { type: "Point", coordinates: [pt.lng, pt.lat] },
+  const pointFeatures = pts.map((pt) => ({
+    type: "Feature" as const,
+    geometry: {
+      type: "Point" as const,
+      coordinates: [pt.lng, pt.lat] as [number, number],
+    },
     properties: {},
   }));
 
-  if (pts.length >= 2) {
-    features.push({
-      type: "Feature",
-      geometry: {
-        type: "LineString",
-        coordinates: pts.map((pt) => [pt.lng, pt.lat]),
-      },
-      properties: {},
-    });
-  }
+  const lineFeatures =
+    pts.length >= 2
+      ? [
+          {
+            type: "Feature" as const,
+            geometry: {
+              type: "LineString" as const,
+              coordinates: pts.map((pt) => [pt.lng, pt.lat] as [number, number]),
+            },
+            properties: {},
+          },
+        ]
+      : [];
 
-  source.setData({ type: "FeatureCollection", features });
+  source.setData({
+    type: "FeatureCollection",
+    features: [...pointFeatures, ...lineFeatures],
+  });
 }
 
 function App() {
