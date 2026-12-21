@@ -1529,7 +1529,7 @@ function App() {
                           className="date-tab__btn"
                           onClick={() => setEditingDateRow(row)}
                         >
-                          Add
+                          Edit
                         </button>
                         <button
                           type="button"
