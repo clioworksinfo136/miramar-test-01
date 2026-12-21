@@ -38,6 +38,32 @@ const BOUNDARY_SOURCE = "miramar-boundary";
 const PICKED_COLOR = "#c2185b";
 const SAVED_COLOR = "#7551c2";
 
+const CATEGORY_COLORS: Record<string, string> = {
+  pipe: "#7551c2",
+  fitting: "#e65100",
+  valve: "#0288d1",
+};
+
+const FALLBACK_CATEGORY_PALETTE = [
+  "#2e7d32",
+  "#00897b",
+  "#6d4c41",
+  "#d81b60",
+  "#3949ab",
+  "#f9a825",
+];
+
+function colorForCategory(category?: string | null): string {
+  const key = (category ?? "").trim().toLowerCase();
+  if (!key) return SAVED_COLOR;
+  if (CATEGORY_COLORS[key]) return CATEGORY_COLORS[key];
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return FALLBACK_CATEGORY_PALETTE[hash % FALLBACK_CATEGORY_PALETTE.length];
+}
+
 const BOUNDARY_LAYER = "miramar-boundary-line";
 const LOCATION_SOURCE = "location01";
 const LOCATION_LAYER = "location01-points";
@@ -104,6 +130,7 @@ function syncLocationSource(map: mapboxgl.Map, items: Location[]) {
         },
         properties: {
           id: location.id,
+          color: colorForCategory(location.category),
         },
       })),
   });
@@ -267,7 +294,7 @@ function App() {
           source: LOCATION_SOURCE,
           paint: {
             "circle-radius": 5,
-            "circle-color": SAVED_COLOR,
+            "circle-color": ["coalesce", ["get", "color"], SAVED_COLOR],
             "circle-stroke-width": 1.5,
             "circle-stroke-color": "#fff",
           },
@@ -1086,6 +1113,19 @@ function App() {
               Satellite
             </button>
           </div>
+          {legendCategories.length > 0 && (
+            <div className="map-legend" aria-label="Category colors">
+              {legendCategories.map((cat) => (
+                <span key={cat} className="map-legend__item">
+                  <span
+                    className="map-legend__dot"
+                    style={{ backgroundColor: colorForCategory(cat) }}
+                  />
+                  {cat}
+                </span>
+              ))}
+            </div>
+          )}
           {(measuring || rulerPoints.length > 0) && (
           <div className="ruler-hud">
             <span className="ruler-hud__dist">
