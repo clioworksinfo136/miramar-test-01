@@ -76,6 +76,13 @@ const schema = a.schema({
       equipment: a.string(),
     })
     .authorization((allow) => [allow.publicApiKey()]),
+
+  Equipment: a
+    .model({
+      EquipmentID: a.string(),
+      Equipment: a.string(),
+    })
+    .authorization((allow) => [allow.publicApiKey()]),
 });
 
 export type Schema = ClientSchema<typeof schema>;
