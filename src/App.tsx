@@ -238,6 +238,8 @@ function App() {
     { kind: "warn" | "ok"; text: string } | null
   >(null);
   const [saving, setSaving] = useState(false);
+  const [editingDateRow, setEditingDateRow] = useState<DateRow | null>(null);
+  const [deletingDateId, setDeletingDateId] = useState<string | null>(null);
   const [pendingDatePrompt, setPendingDatePrompt] = useState<{
     date: string;
     track: number;
@@ -1042,6 +1044,35 @@ function App() {
     return { ok: true };
   }
 
+  async function handleUpdateDateRow(
+    values: DateRecordInput
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!editingDateRow) return { ok: false, error: "No row selected." };
+    const { data, errors } = await client.models.Date.update({
+      id: editingDateRow.id,
+      ...values,
+    });
+    if (errors?.length) {
+      return { ok: false, error: errors.map((e) => e.message).join("; ") };
+    }
+    if (data) {
+      setDateRows((current) =>
+        current.map((item) => (item.id === data.id ? data : item))
+      );
+    }
+    setEditingDateRow(null);
+    return { ok: true };
+  }
+
+  async function handleDeleteDateRow(id: string) {
+    setDeletingDateId(id);
+    const { errors } = await client.models.Date.delete({ id });
+    setDeletingDateId(null);
+    if (!errors?.length) {
+      setDateRows((current) => current.filter((item) => item.id !== id));
+    }
+  }
+
   // Category -> TypeDetail. categoryId is the real link; the plain category
   // string is also accepted so rows loaded before the link existed still show.
   const selectedCategoryId = categories.find(
@@ -1476,6 +1507,7 @@ function App() {
                     <th>Equipment</th>
                     <th>Remark</th>
                     <th>Comment</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1491,6 +1523,23 @@ function App() {
                       <td>{row.equipment ?? "—"}</td>
                       <td>{row.remark ?? "—"}</td>
                       <td>{row.comment ?? "—"}</td>
+                      <td className="date-tab__actions">
+                        <button
+                          type="button"
+                          className="date-tab__btn"
+                          onClick={() => setEditingDateRow(row)}
+                        >
+                          Add
+                        </button>
+                        <button
+                          type="button"
+                          className="date-tab__btn date-tab__btn--del"
+                          disabled={deletingDateId === row.id}
+                          onClick={() => handleDeleteDateRow(row.id)}
+                        >
+                          {deletingDateId === row.id ? "Deleting…" : "Delete"}
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -1504,6 +1553,26 @@ function App() {
           date={pendingDatePrompt.date}
           onSubmit={handleSaveNewDate}
           onCancel={() => setPendingDatePrompt(null)}
+        />
+      )}
+      {editingDateRow && (
+        <DateFormModal
+          key={editingDateRow.id}
+          date={editingDateRow.date ?? ""}
+          title={`Edit Date Entry (${editingDateRow.date ?? ""})`}
+          initialValues={{
+            weather: editingDateRow.weather ?? "",
+            hight: editingDateRow.hight ?? undefined,
+            lowt: editingDateRow.lowt ?? undefined,
+            supervisor: editingDateRow.supervisor ?? "",
+            inspector: editingDateRow.inspector ?? "",
+            labor: editingDateRow.labor ?? "",
+            equipment: editingDateRow.equipment ?? "",
+            remark: editingDateRow.remark ?? "",
+            comment: editingDateRow.comment ?? "",
+          }}
+          onSubmit={handleUpdateDateRow}
+          onCancel={() => setEditingDateRow(null)}
         />
       )}
     </div>

@@ -15,24 +15,32 @@ export type DateRecordInput = {
 
 type DateFormModalProps = {
   date: string;
+  title?: string;
+  initialValues?: Partial<DateRecordInput>;
   onSubmit: (values: DateRecordInput) => Promise<{ ok: boolean; error?: string }>;
   onCancel: () => void;
 };
 
 export function DateFormModal({
   date,
+  title,
+  initialValues,
   onSubmit,
   onCancel,
 }: DateFormModalProps) {
-  const [weather, setWeather] = useState("");
-  const [hight, setHight] = useState("");
-  const [lowt, setLowt] = useState("");
-  const [supervisor, setSupervisor] = useState("");
-  const [inspector, setInspector] = useState("");
-  const [labor, setLabor] = useState("");
-  const [remark, setRemark] = useState("");
-  const [comment, setComment] = useState("");
-  const [equipment, setEquipment] = useState("");
+  const [weather, setWeather] = useState(initialValues?.weather ?? "");
+  const [hight, setHight] = useState(
+    initialValues?.hight != null ? String(initialValues.hight) : ""
+  );
+  const [lowt, setLowt] = useState(
+    initialValues?.lowt != null ? String(initialValues.lowt) : ""
+  );
+  const [supervisor, setSupervisor] = useState(initialValues?.supervisor ?? "");
+  const [inspector, setInspector] = useState(initialValues?.inspector ?? "");
+  const [labor, setLabor] = useState(initialValues?.labor ?? "");
+  const [remark, setRemark] = useState(initialValues?.remark ?? "");
+  const [comment, setComment] = useState(initialValues?.comment ?? "");
+  const [equipment, setEquipment] = useState(initialValues?.equipment ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -89,7 +97,9 @@ export function DateFormModal({
       aria-label="Daily Date Details"
     >
       <form className="date-modal" onSubmit={handleSubmit}>
-        <h2 className="date-modal__title">New Date Entry ({date})</h2>
+        <h2 className="date-modal__title">
+          {title ?? `New Date Entry (${date})`}
+        </h2>
         <div className="date-modal__grid">
           <label className="date-modal__field">
             Date
