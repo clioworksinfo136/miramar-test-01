@@ -55,6 +55,7 @@ const schema = a.schema({
       categoryRef: a.belongsTo("Category", "categoryId"),
       taskNumber: a.string(),
       task: a.string(),
+      shape: a.string(),
       unitPrice: a.float(),
       unitMeasure: a.string(),
       quantity: a.float(),
