@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import mapboxgl, { type GeoJSONSourceSpecification } from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import type { Schema } from "../amplify/data/resource";
 import { generateClient } from "aws-amplify/data";
+import {
+  LocationPopup,
+  type LocationOptionalUpdates,
+} from "./LocationPopup";
 import miramarBoundary from "./miramar-boundary.json";
 import "./App.css";
 
@@ -31,11 +36,6 @@ const LOCATION_LAYER = "location01-points";
 type Location = Schema["Location01"]["type"];
 type TypeDetailRow = Schema["TypeDetail"]["type"];
 type CategoryRow = Schema["Category"]["type"];
-
-/** A label for a record that has no single name field. */
-function labelOf(location: Location): string {
-  return location.station || location.type || `Track ${location.track}`;
-}
 
 /** Great-circle distance between two points, in feet. */
 function distanceFeet(
@@ -74,11 +74,21 @@ function App() {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const pickedMarkerRef = useRef<mapboxgl.Marker | null>(null);
+  const popupRef = useRef<mapboxgl.Popup | null>(null);
 
   const [locations, setLocations] = useState<Location[]>([]);
+  const locationsRef = useRef<Location[]>([]);
+  useEffect(() => {
+    locationsRef.current = locations;
+  }, [locations]);
+
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [mapReady, setMapReady] = useState(false);
   const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null);
+  const [popupState, setPopupState] = useState<{
+    id: string;
+    container: HTMLDivElement;
+  } | null>(null);
   const [logoMissing, setLogoMissing] = useState(false);
   const [typeDetails, setTypeDetails] = useState<TypeDetailRow[]>([]);
   const [entry, setEntry] = useState({
@@ -155,11 +165,10 @@ function App() {
           const feature = event.features?.[0] as
             | { properties?: Record<string, unknown> }
             | undefined;
-          if (!feature) return;
-          new mapboxgl.Popup({ offset: 10 })
-            .setLngLat(event.lngLat)
-            .setText(String(feature.properties?.label ?? ""))
-            .addTo(map);
+          const id = feature?.properties?.id;
+          if (typeof id === "string" && id) {
+            setPopupState({ id, container: document.createElement("div") });
+          }
         });
       }
 
@@ -333,9 +342,7 @@ function App() {
             coordinates: [location.lng, location.lat],
           },
           properties: {
-            label: location.description
-              ? `${labelOf(location)} — ${location.description}`
-              : labelOf(location),
+            id: location.id,
           },
         })),
     });
@@ -360,6 +367,81 @@ function App() {
       pickedMarkerRef.current = null;
     };
   }, [point, mapReady]);
+
+  // Open a compact, scrollable attribute editor popup for the clicked point.
+  useEffect(() => {
+    const map = mapRef.current;
+    popupRef.current?.remove();
+    popupRef.current = null;
+
+    if (!map || !mapReady || !popupState) {
+      return;
+    }
+
+    const loc = locationsRef.current.find((item) => item.id === popupState.id);
+    if (!loc || !Number.isFinite(loc.lng) || !Number.isFinite(loc.lat)) {
+      return;
+    }
+
+    const popup = new mapboxgl.Popup({
+      offset: 10,
+      maxWidth: "260px",
+      className: "location-popup-wrapper",
+    })
+      .setLngLat([loc.lng, loc.lat])
+      .setDOMContent(popupState.container)
+      .addTo(map);
+
+    popup.on("close", () => {
+      setPopupState((current) =>
+        current?.id === popupState.id ? null : current
+      );
+    });
+
+    popupRef.current = popup;
+
+    return () => {
+      popup.remove();
+      popupRef.current = null;
+    };
+  }, [popupState, mapReady]);
+
+  async function updateLocationOptionalFields(
+    id: string,
+    updates: LocationOptionalUpdates
+  ): Promise<{ ok: boolean; error?: string }> {
+    const { data, errors } = await client.models.Location01.update({
+      id,
+      ...updates,
+    });
+
+    if (errors?.length) {
+      return { ok: false, error: errors.map((e) => e.message).join("; ") };
+    }
+
+    if (data) {
+      setLocations((current) =>
+        current.map((item) => (item.id === data.id ? data : item))
+      );
+    }
+
+    return { ok: true };
+  }
+
+  async function deleteLocation(
+    id: string,
+    track: number
+  ): Promise<{ ok: boolean; error?: string }> {
+    const { errors } = await client.models.Location01.delete({ id });
+
+    if (errors?.length) {
+      return { ok: false, error: errors.map((e) => e.message).join("; ") };
+    }
+
+    setLocations((current) => current.filter((item) => item.id !== id));
+    await relengthTrack(track);
+    return { ok: true };
+  }
 
 
   /**
@@ -616,12 +698,27 @@ function App() {
   }
 
 
+  const selectedLocation = popupState
+    ? locations.find((item) => item.id === popupState.id) ?? null
+    : null;
+
   return (
     <div className="page">
       {header}
       <div className="map-root">
         <div ref={containerRef} className="map-container" />
-
+        {popupState &&
+          selectedLocation &&
+          createPortal(
+            <LocationPopup
+              key={selectedLocation.id}
+              location={selectedLocation}
+              onSave={updateLocationOptionalFields}
+              onDelete={deleteLocation}
+              onClose={() => setPopupState(null)}
+            />,
+            popupState.container
+          )}
       </div>
     </div>
   );
