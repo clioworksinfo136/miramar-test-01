@@ -30,6 +30,7 @@ type FormState = {
   time: string;
   track: string;
   length: string;
+  category: string;
   type: string;
   station: string;
   diameter: string;
@@ -43,6 +44,7 @@ const emptyForm = (): FormState => ({
   time: "",
   track: "",
   length: "",
+  category: "",
   type: "",
   station: "",
   diameter: "",
@@ -75,6 +77,7 @@ function App() {
   const armedRef = useRef(false);
 
   const [locations, setLocations] = useState<Location[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
   const [mapReady, setMapReady] = useState(false);
   const [armed, setArmed] = useState(false);
   const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null);
@@ -188,6 +191,22 @@ function App() {
     };
   }, []);
 
+  // Category rows suggest values for the required category field.
+  useEffect(() => {
+    let active = true;
+    client.models.Category.list().then(({ data }) => {
+      if (!active || !data) return;
+      setCategories(
+        [...new Set(data.map((row) => row.category))].sort((a, b) =>
+          a.localeCompare(b)
+        )
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Mirror records onto the map as markers.
   useEffect(() => {
     const map = mapRef.current;
@@ -214,8 +233,14 @@ function App() {
 
     const track = Number(form.track);
     const length = Number(form.length);
-    if (!form.date || !Number.isFinite(track) || !Number.isFinite(length)) {
-      setError("Date, track and length are required.");
+    if (
+      !form.date ||
+      !form.category.trim() ||
+      !form.type.trim() ||
+      !Number.isFinite(track) ||
+      !Number.isFinite(length)
+    ) {
+      setError("Date, track, category, type and length are required.");
       return;
     }
 
@@ -228,7 +253,8 @@ function App() {
       length,
       lat: point.lat,
       lng: point.lng,
-      type: form.type || undefined,
+      category: form.category.trim(),
+      type: form.type.trim(),
       station: form.station || undefined,
       diameter: optionalNumber(form.diameter),
       width: optionalNumber(form.width),
@@ -313,8 +339,17 @@ function App() {
             <input type="number" step="any" {...field("width")} />
           </label>
           <label>
-            Type
-            <input {...field("type")} />
+            Category<span aria-hidden>*</span>
+            <input list="category-options" required {...field("category")} />
+          </label>
+          <datalist id="category-options">
+            {categories.map((value) => (
+              <option key={value} value={value} />
+            ))}
+          </datalist>
+          <label>
+            Type<span aria-hidden>*</span>
+            <input required {...field("type")} />
           </label>
           <label>
             Station

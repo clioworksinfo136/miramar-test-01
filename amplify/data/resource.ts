@@ -11,7 +11,8 @@ const schema = a.schema({
       date: a.date().required(),
       time: a.time(),
       track: a.integer().required(),
-      type: a.string(),
+      category: a.string().required(),
+      type: a.string().required(),
       diameter: a.float(),
       length: a.float().required(),
       lat: a.float().required(),
@@ -21,6 +22,27 @@ const schema = a.schema({
       width: a.float(),
       photos: a.string().array(),
       station: a.string(),
+    })
+    .authorization((allow) => [allow.publicApiKey()]),
+
+  Category: a
+    .model({
+      category: a.string().required(),
+    })
+    .authorization((allow) => [allow.publicApiKey()]),
+
+  // taskNumber, unitPrice and unitMeasure stand for "task#", "unit-price" and
+  // "unit-measure": GraphQL field names allow only letters, digits and
+  // underscores, so # and - cannot appear in them.
+  TypeDetail: a
+    .model({
+      category: a.string(),
+      taskNumber: a.string(),
+      task: a.string(),
+      unitPrice: a.float(),
+      unitMeasure: a.string(),
+      quantity: a.float(),
+      price: a.float(),
     })
     .authorization((allow) => [allow.publicApiKey()]),
 });
