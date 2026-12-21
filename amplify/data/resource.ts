@@ -61,6 +61,21 @@ const schema = a.schema({
       price: a.float(),
     })
     .authorization((allow) => [allow.publicApiKey()]),
+
+  Date: a
+    .model({
+      date: a.date(),
+      weather: a.string(),
+      hight: a.float(),
+      lowt: a.float(),
+      supervisor: a.string(),
+      inspector: a.string(),
+      labor: a.string(),
+      remark: a.string(),
+      comment: a.string(),
+      equipment: a.string(),
+    })
+    .authorization((allow) => [allow.publicApiKey()]),
 });
 
 export type Schema = ClientSchema<typeof schema>;
