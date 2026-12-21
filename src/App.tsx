@@ -215,38 +215,63 @@ function App() {
   // Category rows suggest values for the required category field.
   useEffect(() => {
     let active = true;
-    client.models.Category.list({ limit: 1000 }).then(({ data }) => {
-      if (!active || !data) return;
-      const seen = new Set<string>();
-      const rows = data
-        .filter((row) => {
-          const name = row.category.trim();
-          if (!name || seen.has(name)) return false;
-          seen.add(name);
-          return true;
-        })
-        .sort((a, b) => a.category.trim().localeCompare(b.category.trim()));
-      setCategories(rows);
-    });
+    const load = () =>
+      client.models.Category.list({ limit: 1000 }).then(({ data }) => {
+        if (!active || !data) return;
+        const seen = new Set<string>();
+        const rows = data
+          .filter((row) => {
+            const name = (row.category ?? "").trim();
+            if (!name || seen.has(name)) return false;
+            seen.add(name);
+            return true;
+          })
+          .sort((a, b) =>
+            (a.category ?? "").trim().localeCompare((b.category ?? "").trim())
+          );
+        setCategories(rows);
+      });
+
+    load();
+
+    // A row added in the console should appear without reloading the page.
+    const subscriptions = [
+      client.models.Category.onCreate().subscribe({ next: () => load() }),
+      client.models.Category.onUpdate().subscribe({ next: () => load() }),
+      client.models.Category.onDelete().subscribe({ next: () => load() }),
+    ];
+
     return () => {
       active = false;
+      subscriptions.forEach((item) => item.unsubscribe());
     };
   }, []);
 
   // TypeDetail rows fill the Type dropdown.
   useEffect(() => {
     let active = true;
-    client.models.TypeDetail.list({ limit: 1000 }).then(({ data }) => {
-      if (!active || !data) return;
-      const rows = [...data].sort((a, b) =>
-        (a.taskNumber ?? "").trim().localeCompare((b.taskNumber ?? "").trim(), undefined, {
-          numeric: true,
-        })
-      );
-      setTypeDetails(rows);
-    });
+    const load = () =>
+      client.models.TypeDetail.list({ limit: 1000 }).then(({ data }) => {
+        if (!active || !data) return;
+        const rows = [...data].sort((a, b) =>
+          (a.taskNumber ?? "")
+            .trim()
+            .localeCompare((b.taskNumber ?? "").trim(), undefined, { numeric: true })
+        );
+        setTypeDetails(rows);
+      });
+
+    load();
+
+    const subscriptions = [
+      client.models.TypeDetail.onCreate().subscribe({ next: () => load() }),
+      client.models.TypeDetail.onUpdate().subscribe({ next: () => load() }),
+      client.models.TypeDetail.onDelete().subscribe({ next: () => load() }),
+    ];
+
     return () => {
       active = false;
+      subscriptions.forEach((item) => item.unsubscribe());
     };
   }, []);
 
@@ -319,7 +344,7 @@ function App() {
   // Category -> TypeDetail. categoryId is the real link; the plain category
   // string is also accepted so rows loaded before the link existed still show.
   const selectedCategoryId = categories.find(
-    (row) => row.category.trim() === entry.category
+    (row) => (row.category ?? "").trim() === entry.category
   )?.id;
 
   const visibleTypes = entry.category
@@ -402,7 +427,9 @@ function App() {
                       (row.category ?? "").trim() === category ||
                       (!!row.categoryId &&
                         row.categoryId ===
-                          categories.find((c) => c.category.trim() === category)?.id))
+                          categories.find(
+                            (c) => (c.category ?? "").trim() === category
+                          )?.id))
                 );
                 return {
                   ...current,
@@ -416,8 +443,8 @@ function App() {
               {categories.length ? "Select a category…" : "No Category rows"}
             </option>
             {categories.map((row) => (
-              <option key={row.id} value={row.category.trim()}>
-                {row.category.trim()}
+              <option key={row.id} value={(row.category ?? "").trim()}>
+                {(row.category ?? "").trim()}
               </option>
             ))}
           </select>
