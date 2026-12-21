@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { getUrl, remove, uploadData } from "aws-amplify/storage";
 import type { Schema } from "../amplify/data/resource";
 
@@ -64,6 +65,7 @@ export function LocationPopup({
   const [username, setUsername] = useState(location.username ?? "");
   const [description, setDescription] = useState(location.description ?? "");
   const [photoItems, setPhotoItems] = useState<PhotoDraft[]>([]);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [loadingPhotos, setLoadingPhotos] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -167,7 +169,15 @@ export function LocationPopup({
     try {
       await remove({ path: item.path }).catch(() => undefined);
       await onDeletePhoto(item.id);
-      setPhotoItems((current) => current.filter((p) => p.id !== item.id));
+      setPhotoItems((current) => {
+        const next = current.filter((p) => p.id !== item.id);
+        setViewerIndex((idx) => {
+          if (idx === null) return null;
+          if (next.length === 0) return null;
+          return Math.min(idx, next.length - 1);
+        });
+        return next;
+      });
     } catch (err) {
       setStatus({
         kind: "err",
@@ -175,6 +185,25 @@ export function LocationPopup({
       });
     }
   }
+
+  useEffect(() => {
+    if (viewerIndex === null) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setViewerIndex(null);
+      } else if (event.key === "ArrowLeft" && photoItems.length > 1) {
+        setViewerIndex((idx) =>
+          idx === null ? null : (idx - 1 + photoItems.length) % photoItems.length
+        );
+      } else if (event.key === "ArrowRight" && photoItems.length > 1) {
+        setViewerIndex((idx) =>
+          idx === null ? null : (idx + 1) % photoItems.length
+        );
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [viewerIndex, photoItems.length]);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -394,22 +423,22 @@ export function LocationPopup({
             <p className="location-popup__photos-empty">No photos yet.</p>
           ) : (
             <div className="location-popup__photo-list">
-              {photoItems.map((item) => (
+              {photoItems.map((item, index) => (
                 <div key={item.id} className="location-popup__photo-card">
                   <div className="location-popup__photo-top">
                     {item.url ? (
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="location-popup__thumb-link"
+                      <button
+                        type="button"
+                        className="location-popup__thumb-btn"
+                        title="View photo"
+                        onClick={() => setViewerIndex(index)}
                       >
                         <img
                           src={item.url}
                           alt="Point attachment"
                           className="location-popup__thumb"
                         />
-                      </a>
+                      </button>
                     ) : (
                       <span className="location-popup__thumb-fallback">
                         Photo
@@ -474,6 +503,95 @@ export function LocationPopup({
           </button>
         </div>
       </div>
+
+      {viewerIndex !== null &&
+        photoItems[viewerIndex] &&
+        createPortal(
+          <div
+            className="photo-lightbox"
+            onClick={() => setViewerIndex(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Photo viewer"
+          >
+            <div
+              className="photo-lightbox__dialog"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="photo-lightbox__bar">
+                <span className="photo-lightbox__count">
+                  {viewerIndex + 1} / {photoItems.length}
+                </span>
+                <div className="photo-lightbox__bar-actions">
+                  <button
+                    type="button"
+                    className="photo-lightbox__del"
+                    disabled={busy}
+                    onClick={() => handleRemovePhoto(photoItems[viewerIndex])}
+                  >
+                    Delete
+                  </button>
+                  <button
+                    type="button"
+                    className="photo-lightbox__close"
+                    onClick={() => setViewerIndex(null)}
+                    aria-label="Close photo viewer"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+
+              <div className="photo-lightbox__stage">
+                {photoItems.length > 1 && (
+                  <button
+                    type="button"
+                    className="photo-lightbox__nav photo-lightbox__nav--prev"
+                    aria-label="Previous photo"
+                    onClick={() =>
+                      setViewerIndex(
+                        (viewerIndex - 1 + photoItems.length) %
+                          photoItems.length
+                      )
+                    }
+                  >
+                    ‹
+                  </button>
+                )}
+                {photoItems[viewerIndex].url ? (
+                  <img
+                    src={photoItems[viewerIndex].url}
+                    alt="Full-size point attachment"
+                    className="photo-lightbox__img"
+                  />
+                ) : (
+                  <span className="photo-lightbox__missing">
+                    Image unavailable
+                  </span>
+                )}
+                {photoItems.length > 1 && (
+                  <button
+                    type="button"
+                    className="photo-lightbox__nav photo-lightbox__nav--next"
+                    aria-label="Next photo"
+                    onClick={() =>
+                      setViewerIndex((viewerIndex + 1) % photoItems.length)
+                    }
+                  >
+                    ›
+                  </button>
+                )}
+              </div>
+
+              {photoItems[viewerIndex].comment.trim() && (
+                <p className="photo-lightbox__comment">
+                  {photoItems[viewerIndex].comment}
+                </p>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </form>
   );
 }
