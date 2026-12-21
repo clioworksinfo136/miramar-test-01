@@ -642,6 +642,31 @@ function App() {
       return;
     }
 
+    const chosenType = typeLabel(selectedType!);
+    const pipeCategoryId = categories.find(
+      (c) => (c.category ?? "").trim().toLowerCase() === "pipe"
+    )?.id;
+    const isPipeType =
+      entry.category.trim().toLowerCase() === "pipe" ||
+      (selectedType!.category ?? "").trim().toLowerCase() === "pipe" ||
+      (!!pipeCategoryId && selectedType!.categoryId === pipeCategoryId);
+
+    if (!isPipeType) {
+      const mismatch = locations.find(
+        (row) =>
+          row.track === track &&
+          (row.category ?? "").trim().toLowerCase() !== "pipe" &&
+          row.type !== chosenType
+      );
+      if (mismatch) {
+        setNotice({
+          kind: "warn",
+          text: `Track ${track} already uses type "${mismatch.type}". Select the same type for this track (unless Category is Pipe).`,
+        });
+        return;
+      }
+    }
+
     setSaving(true);
     setNotice(null);
     const { data: saved, errors } = await client.models.Location01.create({
@@ -649,7 +674,7 @@ function App() {
       time: toAwsTime(entry.time),
       track,
       category: entry.category.trim(),
-      type: typeLabel(selectedType!),
+      type: chosenType,
       // Replaced below by the distance from the previous point in the track.
       length: 0,
       lat: point.lat,
