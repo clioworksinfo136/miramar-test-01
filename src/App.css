@@ -7,10 +7,15 @@
 
 .page__header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 24px 10px;
+  padding: 14px 24px 0;
+}
+
+.page__title-group {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .page__title {
@@ -20,6 +25,8 @@
 }
 
 .page__logo {
+  position: relative;
+  z-index: 1;
   height: 64px;
   width: auto;
   display: block;
@@ -39,7 +46,9 @@
 
 .page__rule {
   flex: none;
-  margin: 0 24px;
+  width: 65%;
+  max-width: 520px;
+  margin: 8px 0 0;
   border: 0;
   border-top: 1px solid #ddd;
 }
@@ -49,7 +58,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 14px 24px 0;
+  padding: 6px 24px 0;
 }
 
 button.is-toolbar {

@@ -857,7 +857,10 @@ function App() {
   const header = (
     <>
       <header className="page__header">
-        <h1 className="page__title">City of Miramar - Project</h1>
+        <div className="page__title-group">
+          <h1 className="page__title">City of Miramar - Project</h1>
+          <hr className="page__rule" />
+        </div>
         {logoMissing ? (
           <span className="page__logo page__logo--missing">
             add public/miramar-logo.png
@@ -871,7 +874,6 @@ function App() {
           />
         )}
       </header>
-      <hr className="page__rule" />
       <nav className="page__actions">
         {["+New", "Station", "Compute"].map((label) => (
           <button
