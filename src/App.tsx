@@ -76,6 +76,7 @@ const RULER_COLOR = "#c2185b";
 type Location = Schema["Location01"]["type"];
 type TypeDetailRow = Schema["TypeDetail"]["type"];
 type CategoryRow = Schema["Category"]["type"];
+type DateRow = Schema["Date"]["type"];
 
 /** Great-circle distance between two points, in feet. */
 function distanceFeet(
@@ -189,6 +190,8 @@ function App() {
   const popupRef = useRef<mapboxgl.Popup | null>(null);
   const rulerButtonRef = useRef<HTMLButtonElement | null>(null);
 
+  const [activeTab, setActiveTab] = useState<"map" | "date">("map");
+  const [dateRows, setDateRows] = useState<DateRow[]>([]);
   const [mapStyle, setMapStyle] = useState<MapStyleKey>("streets");
   const appliedStyleRef = useRef<MapStyleKey>("streets");
 
@@ -640,6 +643,32 @@ function App() {
       client.models.TypeDetail.onCreate().subscribe({ next: () => load() }),
       client.models.TypeDetail.onUpdate().subscribe({ next: () => load() }),
       client.models.TypeDetail.onDelete().subscribe({ next: () => load() }),
+    ];
+
+    return () => {
+      active = false;
+      subscriptions.forEach((item) => item.unsubscribe());
+    };
+  }, []);
+
+  // Date table rows for the Date tab.
+  useEffect(() => {
+    let active = true;
+    const load = () =>
+      client.models.Date.list({ limit: 1000 }).then(({ data }) => {
+        if (!active || !data) return;
+        const rows = [...data].sort((a, b) =>
+          (b.date ?? "").localeCompare(a.date ?? "")
+        );
+        setDateRows(rows);
+      });
+
+    load();
+
+    const subscriptions = [
+      client.models.Date.onCreate().subscribe({ next: () => load() }),
+      client.models.Date.onUpdate().subscribe({ next: () => load() }),
+      client.models.Date.onDelete().subscribe({ next: () => load() }),
     ];
 
     return () => {
@@ -1163,6 +1192,26 @@ function App() {
           </p>
         )}
       </div>
+      <div className="page__tabs" role="tablist" aria-label="Workspace view">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "map"}
+          className={`page__tab${activeTab === "map" ? " is-active" : ""}`}
+          onClick={() => setActiveTab("map")}
+        >
+          Map
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "date"}
+          className={`page__tab${activeTab === "date" ? " is-active" : ""}`}
+          onClick={() => setActiveTab("date")}
+        >
+          Date
+        </button>
+      </div>
     </>
   );
 
@@ -1228,6 +1277,7 @@ function App() {
       <div
         ref={scrollRootRef}
         className="map-root"
+        style={{ display: activeTab === "map" ? undefined : "none" }}
         onScroll={handleMapScroll}
       >
         <div className="map-scroll-spacer" aria-hidden="true" />
@@ -1345,6 +1395,48 @@ function App() {
           )}
         </div>
       </div>
+      {activeTab === "date" && (
+        <div className="date-tab" role="tabpanel">
+          {dateRows.length === 0 ? (
+            <p className="date-tab__empty">No Date records yet.</p>
+          ) : (
+            <div className="date-tab__scroll">
+              <table className="date-tab__table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Weather</th>
+                    <th>High Temp</th>
+                    <th>Low Temp</th>
+                    <th>Supervisor</th>
+                    <th>Inspector</th>
+                    <th>Labor</th>
+                    <th>Equipment</th>
+                    <th>Remark</th>
+                    <th>Comment</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dateRows.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.date ?? "—"}</td>
+                      <td>{row.weather ?? "—"}</td>
+                      <td>{row.hight ?? "—"}</td>
+                      <td>{row.lowt ?? "—"}</td>
+                      <td>{row.supervisor ?? "—"}</td>
+                      <td>{row.inspector ?? "—"}</td>
+                      <td>{row.labor ?? "—"}</td>
+                      <td>{row.equipment ?? "—"}</td>
+                      <td>{row.remark ?? "—"}</td>
+                      <td>{row.comment ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
       {pendingDatePrompt && (
         <DateFormModal
           date={pendingDatePrompt.date}

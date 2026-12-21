@@ -662,6 +662,84 @@ button.is-secondary {
   margin-top: 12px;
 }
 
+.page__tabs {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 0 24px;
+  border-bottom: 1px solid #ddd;
+}
+
+.page__tab {
+  padding: 5px 14px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border-radius: 6px 6px 0 0;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  background: transparent;
+  color: #555;
+}
+
+.page__tab:hover {
+  background-color: #f4f0fc;
+  color: #5b3ea8;
+  border-color: transparent;
+}
+
+.page__tab.is-active {
+  background-color: #fff;
+  color: #5b3ea8;
+  border-color: #ddd;
+  margin-bottom: -1px;
+  padding-bottom: 6px;
+}
+
+.date-tab {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 12px 24px;
+  display: flex;
+  flex-direction: column;
+}
+
+.date-tab__empty {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #666;
+}
+
+.date-tab__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+}
+
+.date-tab__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  text-align: left;
+}
+
+.date-tab__table th,
+.date-tab__table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid #eee;
+  vertical-align: top;
+}
+
+.date-tab__table th {
+  position: sticky;
+  top: 0;
+  background-color: #f7f5fc;
+  color: #4b2f8a;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .ruler-ctrl-btn {
   display: flex;
   align-items: center;
