@@ -873,7 +873,7 @@ function App() {
       </header>
       <hr className="page__rule" />
       <nav className="page__actions">
-        {["QC", "+New", "Station", "Compute"].map((label) => (
+        {["+New", "Station", "Compute"].map((label) => (
           <button
             key={label}
             type="button"
