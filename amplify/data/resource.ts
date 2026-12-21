@@ -21,7 +21,17 @@ const schema = a.schema({
       description: a.string(),
       width: a.float(),
       photos: a.string().array(),
+      photoItems: a.hasMany("LocationPhoto", "locationId"),
       station: a.string(),
+    })
+    .authorization((allow) => [allow.publicApiKey()]),
+
+  LocationPhoto: a
+    .model({
+      locationId: a.id().required(),
+      location: a.belongsTo("Location01", "locationId"),
+      path: a.string().required(),
+      comment: a.string(),
     })
     .authorization((allow) => [allow.publicApiKey()]),
 

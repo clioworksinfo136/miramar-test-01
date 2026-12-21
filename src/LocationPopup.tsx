@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getUrl, remove, uploadData } from "aws-amplify/storage";
 import type { Schema } from "../amplify/data/resource";
 
 type Location = Schema["Location01"]["type"];
@@ -10,7 +11,14 @@ export type LocationOptionalUpdates = {
   station: string | null;
   username: string | null;
   description: string | null;
-  photos: string[] | null;
+};
+
+export type PhotoDraft = {
+  id: string;
+  path: string;
+  comment: string;
+  initialComment: string;
+  url?: string;
 };
 
 type LocationPopupProps = {
@@ -23,6 +31,15 @@ type LocationPopupProps = {
     id: string,
     track: number
   ) => Promise<{ ok: boolean; error?: string }>;
+  onLoadPhotos: (
+    locationId: string
+  ) => Promise<Array<{ id: string; path: string; comment: string }>>;
+  onCreatePhoto: (
+    locationId: string,
+    path: string
+  ) => Promise<{ id: string; path: string; comment: string } | null>;
+  onUpdatePhotoComment: (photoId: string, comment: string) => Promise<void>;
+  onDeletePhoto: (photoId: string) => Promise<void>;
   onClose: () => void;
 };
 
@@ -30,6 +47,10 @@ export function LocationPopup({
   location,
   onSave,
   onDelete,
+  onLoadPhotos,
+  onCreatePhoto,
+  onUpdatePhotoComment,
+  onDeletePhoto,
   onClose,
 }: LocationPopupProps) {
   const [time, setTime] = useState(location.time ?? "");
@@ -42,15 +63,118 @@ export function LocationPopup({
   const [station, setStation] = useState(location.station ?? "");
   const [username, setUsername] = useState(location.username ?? "");
   const [description, setDescription] = useState(location.description ?? "");
-  const [photos, setPhotos] = useState(
-    (location.photos ?? []).filter((p): p is string => Boolean(p)).join(", ")
-  );
+  const [photoItems, setPhotoItems] = useState<PhotoDraft[]>([]);
+  const [loadingPhotos, setLoadingPhotos] = useState(true);
+  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [status, setStatus] = useState<
     { kind: "ok" | "err"; text: string } | null
   >(null);
-  const busy = saving || deleting;
+  const busy = saving || deleting || uploading;
+
+  useEffect(() => {
+    let active = true;
+    onLoadPhotos(location.id)
+      .then(async (rows) => {
+        if (!active) return;
+        const withUrls = await Promise.all(
+          rows.map(async (row) => {
+            let url: string | undefined;
+            try {
+              const res = await getUrl({
+                path: row.path,
+                options: { expiresIn: 3600 },
+              });
+              url = res.url.toString();
+            } catch {
+              url = undefined;
+            }
+            return {
+              id: row.id,
+              path: row.path,
+              comment: row.comment,
+              initialComment: row.comment,
+              url,
+            };
+          })
+        );
+        if (active) {
+          setPhotoItems(withUrls);
+          setLoadingPhotos(false);
+        }
+      })
+      .catch(() => {
+        if (active) setLoadingPhotos(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [location.id, onLoadPhotos]);
+
+  async function handleFilesSelected(
+    event: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!files.length) return;
+
+    setStatus(null);
+    setUploading(true);
+    try {
+      const added: PhotoDraft[] = [];
+      for (const file of files) {
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const key = `locations/${location.id}/${Date.now()}-${Math.random()
+          .toString(36)
+          .slice(2, 8)}-${safeName}`;
+        const uploaded = await uploadData({ path: key, data: file }).result;
+        const created = await onCreatePhoto(location.id, uploaded.path);
+        if (!created) continue;
+        let url: string | undefined;
+        try {
+          const res = await getUrl({
+            path: created.path,
+            options: { expiresIn: 3600 },
+          });
+          url = res.url.toString();
+        } catch {
+          url = undefined;
+        }
+        added.push({
+          id: created.id,
+          path: created.path,
+          comment: "",
+          initialComment: "",
+          url,
+        });
+      }
+      if (added.length) {
+        setPhotoItems((current) => [...current, ...added]);
+      }
+    } catch (err) {
+      setStatus({
+        kind: "err",
+        text: err instanceof Error ? err.message : "Upload failed",
+      });
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleRemovePhoto(item: PhotoDraft) {
+    setStatus(null);
+    try {
+      await remove({ path: item.path }).catch(() => undefined);
+      await onDeletePhoto(item.id);
+      setPhotoItems((current) => current.filter((p) => p.id !== item.id));
+    } catch (err) {
+      setStatus({
+        kind: "err",
+        text: err instanceof Error ? err.message : "Remove failed",
+      });
+    }
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -87,11 +211,6 @@ export function LocationPopup({
       }
     }
 
-    const parsedPhotos = photos
-      .split(/[\n,]+/)
-      .map((item) => item.trim())
-      .filter(Boolean);
-
     setSaving(true);
     const result = await onSave(location.id, {
       time: normalizedTime,
@@ -100,20 +219,42 @@ export function LocationPopup({
       station: station.trim() || null,
       username: username.trim() || null,
       description: description.trim() || null,
-      photos: parsedPhotos.length ? parsedPhotos : null,
     });
-    setSaving(false);
 
-    if (result.ok) {
-      onClose();
-    } else {
+    if (!result.ok) {
+      setSaving(false);
       setStatus({ kind: "err", text: result.error ?? "Save failed" });
+      return;
+    }
+
+    const dirtyPhotos = photoItems.filter(
+      (item) => item.comment !== item.initialComment
+    );
+    try {
+      await Promise.all(
+        dirtyPhotos.map((item) =>
+          onUpdatePhotoComment(item.id, item.comment.trim())
+        )
+      );
+      setSaving(false);
+      onClose();
+    } catch (err) {
+      setSaving(false);
+      setStatus({
+        kind: "err",
+        text: err instanceof Error ? err.message : "Comment save failed",
+      });
     }
   }
 
   async function handleDelete() {
     setStatus(null);
     setDeleting(true);
+    await Promise.all(
+      photoItems.map((item) =>
+        remove({ path: item.path }).catch(() => undefined)
+      )
+    );
     const result = await onDelete(location.id, location.track);
     setDeleting(false);
 
@@ -220,18 +361,6 @@ export function LocationPopup({
           />
         </div>
         <div className="location-popup__row">
-          <label className="location-popup__label" htmlFor="lp-photos">
-            Photos
-          </label>
-          <textarea
-            id="lp-photos"
-            className="location-popup__textarea"
-            value={photos}
-            placeholder="Comma-separated"
-            onChange={(e) => setPhotos(e.target.value)}
-          />
-        </div>
-        <div className="location-popup__row">
           <span className="location-popup__label">Latitude</span>
           <span className="location-popup__value">
             {location.lat.toFixed(6)}
@@ -242,6 +371,78 @@ export function LocationPopup({
           <span className="location-popup__value">
             {location.lng.toFixed(6)}
           </span>
+        </div>
+
+        <div className="location-popup__photos">
+          <div className="location-popup__photos-head">
+            <span className="location-popup__label">Photos</span>
+            <label className="location-popup__upload-btn">
+              {uploading ? "Uploading…" : "+ Add"}
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={busy}
+                onChange={handleFilesSelected}
+                hidden
+              />
+            </label>
+          </div>
+          {loadingPhotos ? (
+            <p className="location-popup__photos-empty">Loading photos…</p>
+          ) : photoItems.length === 0 ? (
+            <p className="location-popup__photos-empty">No photos yet.</p>
+          ) : (
+            <div className="location-popup__photo-list">
+              {photoItems.map((item) => (
+                <div key={item.id} className="location-popup__photo-card">
+                  <div className="location-popup__photo-top">
+                    {item.url ? (
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="location-popup__thumb-link"
+                      >
+                        <img
+                          src={item.url}
+                          alt="Point attachment"
+                          className="location-popup__thumb"
+                        />
+                      </a>
+                    ) : (
+                      <span className="location-popup__thumb-fallback">
+                        Photo
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="location-popup__photo-del"
+                      title="Remove photo"
+                      disabled={busy}
+                      onClick={() => handleRemovePhoto(item)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <textarea
+                    className="location-popup__textarea"
+                    placeholder="Add comment for this photo…"
+                    value={item.comment}
+                    onChange={(e) =>
+                      setPhotoItems((current) =>
+                        current.map((p) =>
+                          p.id === item.id
+                            ? { ...p, comment: e.target.value }
+                            : p
+                        )
+                      )
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

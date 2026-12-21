@@ -355,6 +355,92 @@ button.is-secondary {
   border-color: #b3261e;
 }
 
+.location-popup__photos {
+  padding: 5px 0 2px;
+}
+
+.location-popup__photos-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.location-popup__upload-btn {
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid #c9bbe8;
+  background-color: #f4f0fc;
+  color: #5b3ea8;
+  font-size: 0.7rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.location-popup__upload-btn:hover {
+  border-color: #7551c2;
+}
+
+.location-popup__photos-empty {
+  margin: 2px 0 0;
+  color: #888;
+  font-size: 0.7rem;
+}
+
+.location-popup__photo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.location-popup__photo-card {
+  padding: 4px;
+  border: 1px solid #e5e5e5;
+  border-radius: 4px;
+  background-color: #fafafa;
+}
+
+.location-popup__photo-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.location-popup__thumb-link {
+  display: block;
+}
+
+.location-popup__thumb {
+  width: 64px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid #ddd;
+  display: block;
+}
+
+.location-popup__thumb-fallback {
+  font-size: 0.7rem;
+  color: #666;
+}
+
+.location-popup__photo-del {
+  padding: 0 5px;
+  line-height: 1.2;
+  font-size: 0.8rem;
+  background-color: #fff;
+  color: #b3261e;
+  border: 1px solid #e2b4b2;
+  border-radius: 4px;
+}
+
+.location-popup__photo-del:hover {
+  background-color: #fceeee;
+  border-color: #b3261e;
+}
+
 .ruler-ctrl-btn {
   display: flex;
   align-items: center;

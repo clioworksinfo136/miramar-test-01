@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import mapboxgl, { type GeoJSONSourceSpecification } from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
@@ -611,6 +611,18 @@ function App() {
     id: string,
     track: number
   ): Promise<{ ok: boolean; error?: string }> {
+    const { data: photoRows } = await client.models.LocationPhoto.list({
+      filter: { locationId: { eq: id } },
+      limit: 1000,
+    });
+    if (photoRows?.length) {
+      await Promise.all(
+        photoRows.map((row) =>
+          client.models.LocationPhoto.delete({ id: row.id })
+        )
+      );
+    }
+
     const { errors } = await client.models.Location01.delete({ id });
 
     if (errors?.length) {
@@ -621,6 +633,49 @@ function App() {
     await relengthTrack(track);
     return { ok: true };
   }
+
+  const loadLocationPhotos = useCallback(async (locationId: string) => {
+    const { data } = await client.models.LocationPhoto.list({
+      filter: { locationId: { eq: locationId } },
+      limit: 1000,
+    });
+    return (data ?? []).map((row) => ({
+      id: row.id,
+      path: row.path,
+      comment: row.comment ?? "",
+    }));
+  }, []);
+
+  const createLocationPhoto = useCallback(
+    async (locationId: string, path: string) => {
+      const { data, errors } = await client.models.LocationPhoto.create({
+        locationId,
+        path,
+        comment: "",
+      });
+      if (errors?.length || !data) return null;
+      return {
+        id: data.id,
+        path: data.path,
+        comment: data.comment ?? "",
+      };
+    },
+    []
+  );
+
+  const updateLocationPhotoComment = useCallback(
+    async (photoId: string, comment: string) => {
+      await client.models.LocationPhoto.update({
+        id: photoId,
+        comment: comment || null,
+      });
+    },
+    []
+  );
+
+  const deleteLocationPhoto = useCallback(async (photoId: string) => {
+    await client.models.LocationPhoto.delete({ id: photoId });
+  }, []);
 
 
   /**
@@ -1004,6 +1059,10 @@ function App() {
               location={selectedLocation}
               onSave={updateLocationOptionalFields}
               onDelete={deleteLocation}
+              onLoadPhotos={loadLocationPhotos}
+              onCreatePhoto={createLocationPhoto}
+              onUpdatePhotoComment={updateLocationPhotoComment}
+              onDeletePhoto={deleteLocationPhoto}
               onClose={() => setPopupState(null)}
             />,
             popupState.container
