@@ -663,9 +663,12 @@ function App() {
 
   // Date table rows for the Date tab.
   useEffect(() => {
+    const dateModel = client.models.Date;
+    if (!dateModel) return;
+
     let active = true;
     const load = () =>
-      client.models.Date.list({ limit: 1000 }).then(({ data }) => {
+      dateModel.list({ limit: 1000 }).then(({ data }) => {
         if (!active || !data) return;
         setDateRows(data);
       });
@@ -673,9 +676,9 @@ function App() {
     load();
 
     const subscriptions = [
-      client.models.Date.onCreate().subscribe({ next: () => load() }),
-      client.models.Date.onUpdate().subscribe({ next: () => load() }),
-      client.models.Date.onDelete().subscribe({ next: () => load() }),
+      dateModel.onCreate().subscribe({ next: () => load() }),
+      dateModel.onUpdate().subscribe({ next: () => load() }),
+      dateModel.onDelete().subscribe({ next: () => load() }),
     ];
 
     return () => {
@@ -686,9 +689,12 @@ function App() {
 
   // Equipment table rows for the Equipment tab.
   useEffect(() => {
+    const equipmentModel = client.models.Equipment;
+    if (!equipmentModel) return;
+
     let active = true;
     const load = () =>
-      client.models.Equipment.list({ limit: 1000 }).then(({ data }) => {
+      equipmentModel.list({ limit: 1000 }).then(({ data }) => {
         if (!active || !data) return;
         const rows = [...data].sort((a, b) =>
           (a.EquipmentID ?? "").localeCompare(
@@ -703,9 +709,9 @@ function App() {
     load();
 
     const subscriptions = [
-      client.models.Equipment.onCreate().subscribe({ next: () => load() }),
-      client.models.Equipment.onUpdate().subscribe({ next: () => load() }),
-      client.models.Equipment.onDelete().subscribe({ next: () => load() }),
+      equipmentModel.onCreate().subscribe({ next: () => load() }),
+      equipmentModel.onUpdate().subscribe({ next: () => load() }),
+      equipmentModel.onDelete().subscribe({ next: () => load() }),
     ];
 
     return () => {
@@ -831,16 +837,18 @@ function App() {
     id: string,
     track: number
   ): Promise<{ ok: boolean; error?: string }> {
-    const { data: photoRows } = await client.models.LocationPhoto.list({
-      filter: { locationId: { eq: id } },
-      limit: 1000,
-    });
-    if (photoRows?.length) {
-      await Promise.all(
-        photoRows.map((row) =>
-          client.models.LocationPhoto.delete({ id: row.id })
-        )
-      );
+    if (client.models.LocationPhoto) {
+      const { data: photoRows } = await client.models.LocationPhoto.list({
+        filter: { locationId: { eq: id } },
+        limit: 1000,
+      });
+      if (photoRows?.length) {
+        await Promise.all(
+          photoRows.map((row) =>
+            client.models.LocationPhoto.delete({ id: row.id })
+          )
+        );
+      }
     }
 
     const { errors } = await client.models.Location01.delete({ id });
@@ -855,6 +863,7 @@ function App() {
   }
 
   const loadLocationPhotos = useCallback(async (locationId: string) => {
+    if (!client.models.LocationPhoto) return [];
     const { data } = await client.models.LocationPhoto.list({
       filter: { locationId: { eq: locationId } },
       limit: 1000,
@@ -868,6 +877,7 @@ function App() {
 
   const createLocationPhoto = useCallback(
     async (locationId: string, path: string) => {
+      if (!client.models.LocationPhoto) return null;
       const { data, errors } = await client.models.LocationPhoto.create({
         locationId,
         path,
@@ -885,6 +895,7 @@ function App() {
 
   const updateLocationPhotoComment = useCallback(
     async (photoId: string, comment: string) => {
+      if (!client.models.LocationPhoto) return;
       await client.models.LocationPhoto.update({
         id: photoId,
         comment: comment || null,
@@ -894,6 +905,7 @@ function App() {
   );
 
   const deleteLocationPhoto = useCallback(async (photoId: string) => {
+    if (!client.models.LocationPhoto) return;
     await client.models.LocationPhoto.delete({ id: photoId });
   }, []);
 
@@ -1040,6 +1052,11 @@ function App() {
       lat: point.lat,
       lng: point.lng,
     };
+
+    if (!client.models.Date) {
+      await saveLocationPoint(payload);
+      return;
+    }
 
     const { data: existingDates, errors: dateErrors } =
       await client.models.Date.list({
