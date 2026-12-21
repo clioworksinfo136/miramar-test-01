@@ -336,3 +336,66 @@ button.is-secondary {
   background-color: #fceeee;
   border-color: #b3261e;
 }
+
+.ruler-ctrl-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #333;
+}
+
+.ruler-ctrl-btn.is-active {
+  background-color: #f4f0fc;
+  color: #7551c2;
+}
+
+.ruler-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  font-size: 0.78rem;
+  color: #213547;
+}
+
+.ruler-hud__dist {
+  font-weight: 600;
+}
+
+.ruler-hud__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ruler-hud__btn {
+  padding: 2px 8px;
+  font-size: 0.72rem;
+  border-radius: 5px;
+  background-color: #fff;
+  color: #333;
+  border: 1px solid #ccc;
+}
+
+.ruler-hud__btn:hover {
+  background-color: #f3f3f3;
+  border-color: #999;
+}
+
+.ruler-hud__btn--done {
+  background-color: #7551c2;
+  color: #fff;
+  border-color: #7551c2;
+}
+
+.ruler-hud__btn--done:hover {
+  background-color: #5b3ea8;
+  border-color: #5b3ea8;
+}

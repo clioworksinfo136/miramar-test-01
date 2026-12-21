@@ -32,6 +32,10 @@ const SAVED_COLOR = "#7551c2";
 const BOUNDARY_LAYER = "miramar-boundary-line";
 const LOCATION_SOURCE = "location01";
 const LOCATION_LAYER = "location01-points";
+const RULER_SOURCE = "ruler-measure";
+const RULER_LINE_LAYER = "ruler-measure-line";
+const RULER_POINTS_LAYER = "ruler-measure-points";
+const RULER_COLOR = "#c2185b";
 
 type Location = Schema["Location01"]["type"];
 type TypeDetailRow = Schema["TypeDetail"]["type"];
@@ -75,12 +79,22 @@ function App() {
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const pickedMarkerRef = useRef<mapboxgl.Marker | null>(null);
   const popupRef = useRef<mapboxgl.Popup | null>(null);
+  const rulerButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const [locations, setLocations] = useState<Location[]>([]);
   const locationsRef = useRef<Location[]>([]);
   useEffect(() => {
     locationsRef.current = locations;
   }, [locations]);
+
+  const [measuring, setMeasuring] = useState(false);
+  const measuringRef = useRef(false);
+  useEffect(() => {
+    measuringRef.current = measuring;
+  }, [measuring]);
+  const [rulerPoints, setRulerPoints] = useState<
+    Array<{ lat: number; lng: number }>
+  >([]);
 
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [mapReady, setMapReady] = useState(false);
@@ -123,8 +137,31 @@ function App() {
       trackUserLocation: true,
       showUserHeading: true,
     });
+    const rulerControl: mapboxgl.IControl = {
+      onAdd() {
+        const group = document.createElement("div");
+        group.className = "mapboxgl-ctrl mapboxgl-ctrl-group";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "ruler-ctrl-btn";
+        button.title = "Measure distance";
+        button.setAttribute("aria-label", "Measure distance");
+        button.innerHTML =
+          '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 8.7 8.7 21.3a1 1 0 0 1-1.4 0L2.7 16.7a1 1 0 0 1 0-1.4L15.3 2.7a1 1 0 0 1 1.4 0l4.6 4.6a1 1 0 0 1 0 1.4Z"/><path d="m7.5 10.5 2 2"/><path d="m10.5 7.5 2 2"/><path d="m13.5 4.5 2 2"/><path d="m4.5 13.5 2 2"/></svg>';
+        button.addEventListener("click", () => {
+          setMeasuring((current) => !current);
+        });
+        rulerButtonRef.current = button;
+        group.appendChild(button);
+        return group;
+      },
+      onRemove() {
+        rulerButtonRef.current = null;
+      },
+    };
     map.addControl(new mapboxgl.NavigationControl(), "top-right");
     map.addControl(geolocate, "top-right");
+    map.addControl(rulerControl, "top-right");
     map.addControl(new mapboxgl.ScaleControl({ unit: "imperial" }), "bottom-right");
 
     map.on("load", () => {
@@ -164,12 +201,23 @@ function App() {
         });
 
         map.on("mouseenter", LOCATION_LAYER, () => {
-          map.getCanvas().style.cursor = "pointer";
+          if (!measuringRef.current) {
+            map.getCanvas().style.cursor = "pointer";
+          }
         });
         map.on("mouseleave", LOCATION_LAYER, () => {
-          map.getCanvas().style.cursor = "";
+          map.getCanvas().style.cursor = measuringRef.current
+            ? "crosshair"
+            : "";
         });
         map.on("click", LOCATION_LAYER, (event) => {
+          if (measuringRef.current) {
+            setRulerPoints((current) => [
+              ...current,
+              { lat: event.lngLat.lat, lng: event.lngLat.lng },
+            ]);
+            return;
+          }
           const feature = event.features?.[0] as
             | { properties?: Record<string, unknown> }
             | undefined;
@@ -180,10 +228,53 @@ function App() {
         });
       }
 
+      if (!map.getSource(RULER_SOURCE)) {
+        map.addSource(RULER_SOURCE, {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        });
+        map.addLayer({
+          id: RULER_LINE_LAYER,
+          type: "line",
+          source: RULER_SOURCE,
+          filter: ["==", ["geometry-type"], "LineString"],
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": RULER_COLOR,
+            "line-width": 2.5,
+            "line-dasharray": [2, 2],
+          },
+        });
+        map.addLayer({
+          id: RULER_POINTS_LAYER,
+          type: "circle",
+          source: RULER_SOURCE,
+          filter: ["==", ["geometry-type"], "Point"],
+          paint: {
+            "circle-radius": 4.5,
+            "circle-color": "#fff",
+            "circle-stroke-width": 2,
+            "circle-stroke-color": RULER_COLOR,
+          },
+        });
+      }
+
       setMapReady(true);
     });
 
     map.on("click", (event) => {
+      if (measuringRef.current) {
+        const onExisting = map
+          .queryRenderedFeatures(event.point, { layers: [LOCATION_LAYER] })
+          .length;
+        if (!onExisting) {
+          setRulerPoints((current) => [
+            ...current,
+            { lat: event.lngLat.lat, lng: event.lngLat.lng },
+          ]);
+        }
+        return;
+      }
       const onExisting = map
         .queryRenderedFeatures(event.point, { layers: [LOCATION_LAYER] })
         .length;
@@ -378,6 +469,45 @@ function App() {
       pickedMarkerRef.current = null;
     };
   }, [point, mapReady]);
+
+  // Reflect ruler mode on the map cursor and control button.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map && mapReady) {
+      map.getCanvas().style.cursor = measuring ? "crosshair" : "";
+    }
+    rulerButtonRef.current?.classList.toggle("is-active", measuring);
+  }, [measuring, mapReady]);
+
+  // Draw the ruler line and vertices on the map.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    const source = map.getSource(RULER_SOURCE) as
+      | mapboxgl.GeoJSONSource
+      | undefined;
+    if (!source) return;
+
+    const features: GeoJSON.Feature[] = rulerPoints.map((pt) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [pt.lng, pt.lat] },
+      properties: {},
+    }));
+
+    if (rulerPoints.length >= 2) {
+      features.push({
+        type: "Feature",
+        geometry: {
+          type: "LineString",
+          coordinates: rulerPoints.map((pt) => [pt.lng, pt.lat]),
+        },
+        properties: {},
+      });
+    }
+
+    source.setData({ type: "FeatureCollection", features });
+  }, [rulerPoints, mapReady]);
 
   // Open a compact, scrollable attribute editor popup for the clicked point.
   useEffect(() => {
@@ -713,11 +843,64 @@ function App() {
     ? locations.find((item) => item.id === popupState.id) ?? null
     : null;
 
+  let rulerFeet = 0;
+  for (let i = 1; i < rulerPoints.length; i += 1) {
+    rulerFeet += distanceFeet(rulerPoints[i - 1], rulerPoints[i]);
+  }
+
   return (
     <div className="page">
       {header}
       <div className="map-root">
         <div ref={containerRef} className="map-container" />
+        {(measuring || rulerPoints.length > 0) && (
+          <div className="ruler-hud">
+            <span className="ruler-hud__dist">
+              {rulerPoints.length < 2
+                ? measuring
+                  ? "Click map points to measure"
+                  : "0 ft"
+                : `${rulerFeet.toLocaleString(undefined, {
+                    maximumFractionDigits: 1,
+                  })} ft${
+                    rulerFeet >= 5280
+                      ? ` (${(rulerFeet / 5280).toFixed(2)} mi)`
+                      : ""
+                  }`}
+            </span>
+            <div className="ruler-hud__actions">
+              {rulerPoints.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className="ruler-hud__btn"
+                    onClick={() =>
+                      setRulerPoints((current) => current.slice(0, -1))
+                    }
+                  >
+                    Undo
+                  </button>
+                  <button
+                    type="button"
+                    className="ruler-hud__btn"
+                    onClick={() => setRulerPoints([])}
+                  >
+                    Clear
+                  </button>
+                </>
+              )}
+              {measuring && (
+                <button
+                  type="button"
+                  className="ruler-hud__btn ruler-hud__btn--done"
+                  onClick={() => setMeasuring(false)}
+                >
+                  Done
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         {popupState &&
           selectedLocation &&
           createPortal(
