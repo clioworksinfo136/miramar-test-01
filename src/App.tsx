@@ -116,7 +116,15 @@ function App() {
       fitBoundsOptions: { padding: 24 },
     });
 
+    const geolocate = new mapboxgl.GeolocateControl({
+      positionOptions: {
+        enableHighAccuracy: true,
+      },
+      trackUserLocation: true,
+      showUserHeading: true,
+    });
     map.addControl(new mapboxgl.NavigationControl(), "top-right");
+    map.addControl(geolocate, "top-right");
     map.addControl(new mapboxgl.ScaleControl({ unit: "imperial" }), "bottom-right");
 
     map.on("load", () => {
@@ -191,6 +199,9 @@ function App() {
     map.on("dragstart", markMoved);
     map.on("zoomstart", markMoved);
     map.on("rotatestart", markMoved);
+    geolocate.on("geolocate", () => {
+      userMoved = true;
+    });
 
     // The canvas is sized when the map is built; without this it keeps that
     // first size and leaves the rest of the container blank. Re-fitting after
