@@ -714,3 +714,30 @@ button.is-secondary {
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
   flex: none;
 }
+
+.location-hover-popup .mapboxgl-popup-content {
+  padding: 6px 8px;
+}
+
+.location-hover {
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: #213547;
+}
+
+.location-hover__row {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 6px;
+  padding: 1px 0;
+}
+
+.location-hover__label {
+  color: #666;
+  font-weight: 500;
+}
+
+.location-hover__value {
+  color: #213547;
+  word-break: break-word;
+}

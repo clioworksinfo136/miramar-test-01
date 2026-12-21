@@ -131,6 +131,10 @@ function syncLocationSource(map: mapboxgl.Map, items: Location[]) {
         properties: {
           id: location.id,
           color: colorForCategory(location.category),
+          date: location.date ?? "",
+          time: location.time ?? "",
+          category: location.category ?? "",
+          type: location.type ?? "",
         },
       })),
   });
@@ -336,20 +340,75 @@ function App() {
       syncRulerSource(map, rulerPointsRef.current);
     };
 
+    const hoverPopup = new mapboxgl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      offset: 10,
+      maxWidth: "240px",
+      className: "location-hover-popup",
+    });
+
+    const showHoverPopup = (event: mapboxgl.MapLayerMouseEvent) => {
+      if (measuringRef.current) {
+        hoverPopup.remove();
+        return;
+      }
+      const feature = event.features?.[0] as
+        | {
+            geometry?: { type?: string; coordinates?: [number, number] };
+            properties?: Record<string, unknown>;
+          }
+        | undefined;
+      if (!feature?.properties) return;
+
+      const wrap = document.createElement("div");
+      wrap.className = "location-hover";
+      const rows: Array<[string, string]> = [
+        ["Date", String(feature.properties.date || "—")],
+        ["Time", String(feature.properties.time || "—")],
+        ["Category", String(feature.properties.category || "—")],
+        ["Type", String(feature.properties.type || "—")],
+      ];
+      for (const [label, value] of rows) {
+        const row = document.createElement("div");
+        row.className = "location-hover__row";
+        const k = document.createElement("span");
+        k.className = "location-hover__label";
+        k.textContent = label;
+        const v = document.createElement("span");
+        v.className = "location-hover__value";
+        v.textContent = value;
+        row.append(k, v);
+        wrap.appendChild(row);
+      }
+
+      const coords =
+        feature.geometry?.type === "Point" &&
+        Array.isArray(feature.geometry.coordinates)
+          ? feature.geometry.coordinates
+          : ([event.lngLat.lng, event.lngLat.lat] as [number, number]);
+
+      hoverPopup.setLngLat(coords).setDOMContent(wrap).addTo(map);
+    };
+
     map.on("load", () => {
       ensureCustomLayers();
 
-      map.on("mouseenter", LOCATION_LAYER, () => {
+      map.on("mouseenter", LOCATION_LAYER, (event) => {
         if (!measuringRef.current) {
           map.getCanvas().style.cursor = "pointer";
         }
+        showHoverPopup(event);
       });
+      map.on("mousemove", LOCATION_LAYER, showHoverPopup);
       map.on("mouseleave", LOCATION_LAYER, () => {
         map.getCanvas().style.cursor = measuringRef.current
           ? "crosshair"
           : "";
+        hoverPopup.remove();
       });
       map.on("click", LOCATION_LAYER, (event) => {
+        hoverPopup.remove();
         if (measuringRef.current) {
           setRulerPoints((current) => [
             ...current,
@@ -451,6 +510,7 @@ function App() {
     mapRef.current = map;
 
     return () => {
+      hoverPopup.remove();
       resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
