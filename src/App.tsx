@@ -1269,6 +1269,12 @@ function App() {
     )
   ).sort((a, b) => a.localeCompare(b));
 
+  const sortedDateRows = [...dateRows].sort((a, b) =>
+    dateSortDir === "desc"
+      ? (b.date ?? "").localeCompare(a.date ?? "")
+      : (a.date ?? "").localeCompare(b.date ?? "")
+  );
+
   return (
     <div className="page">
       {header}
