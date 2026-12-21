@@ -1,16 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
+import mapboxgl, { type GeoJSONSourceSpecification } from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import type { Schema } from "../amplify/data/resource";
 import { generateClient } from "aws-amplify/data";
+import miramarBoundary from "./miramar-boundary.json";
 import "./App.css";
 
 const client = generateClient<Schema>();
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
 const MAP_STYLE = "mapbox://styles/mapbox/streets-v12";
-const INITIAL_CENTER: [number, number] = [-80.2323, 25.9861]; // Miramar, FL
-const INITIAL_ZOOM = 11;
+
+// Municipal limits of the City of Miramar, FL, taken from the OpenStreetMap
+// administrative boundary in miramar-boundary.json. The city is a long
+// east-west strip, so framing it by bounds beats a centre point plus zoom.
+const MIRAMAR_BOUNDS: [[number, number], [number, number]] = [
+  [-80.440633, 25.956844], // south-west
+  [-80.206119, 25.995410], // north-east
+];
+
+const BOUNDARY_SOURCE = "miramar-boundary";
+const BOUNDARY_LAYER = "miramar-boundary-line";
 
 function App() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -34,16 +44,36 @@ function App() {
     if (!MAPBOX_TOKEN || !containerRef.current || mapRef.current) return;
 
     mapboxgl.accessToken = MAPBOX_TOKEN;
+    const container = containerRef.current;
     const map = new mapboxgl.Map({
-      container: containerRef.current,
+      container,
       style: MAP_STYLE,
-      center: INITIAL_CENTER,
-      zoom: INITIAL_ZOOM,
+      bounds: MIRAMAR_BOUNDS,
+      fitBoundsOptions: { padding: 24 },
     });
 
     map.addControl(new mapboxgl.NavigationControl(), "top-right");
     map.addControl(new mapboxgl.ScaleControl({ unit: "imperial" }), "bottom-right");
-    map.on("load", () => setMapReady(true));
+    map.on("load", () => {
+      if (!map.getSource(BOUNDARY_SOURCE)) {
+        map.addSource(BOUNDARY_SOURCE, {
+          type: "geojson",
+          data: miramarBoundary as GeoJSONSourceSpecification["data"],
+        });
+        map.addLayer({
+          id: BOUNDARY_LAYER,
+          type: "line",
+          source: BOUNDARY_SOURCE,
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": "#7551c2",
+            "line-width": 2.5,
+            "line-dasharray": [3, 2],
+          },
+        });
+      }
+      setMapReady(true);
+    });
 
     map.on("click", (event) => {
       if (!addingRef.current) return;
@@ -57,9 +87,15 @@ function App() {
       setAdding(false);
     });
 
+    // The canvas is sized when the map is built; without this it keeps that
+    // first size and leaves the rest of the container blank.
+    const resizeObserver = new ResizeObserver(() => map.resize());
+    resizeObserver.observe(container);
+
     mapRef.current = map;
 
     return () => {
+      resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
       setMapReady(false);
