@@ -23,15 +23,12 @@ const BOUNDARY_SOURCE = "miramar-boundary";
 const BOUNDARY_LAYER = "miramar-boundary-line";
 
 type Location = Schema["Location01"]["type"];
+type TypeDetailRow = Schema["TypeDetail"]["type"];
+type CategoryRow = Schema["Category"]["type"];
 
 /** Fields the form collects; lat/lng come from the clicked point. */
 type FormState = {
-  date: string;
-  time: string;
-  track: string;
   length: string;
-  category: string;
-  type: string;
   station: string;
   diameter: string;
   width: string;
@@ -40,12 +37,7 @@ type FormState = {
 };
 
 const emptyForm = (): FormState => ({
-  date: new Date().toISOString().slice(0, 10),
-  time: "",
-  track: "",
   length: "",
-  category: "",
-  type: "",
   station: "",
   diameter: "",
   width: "",
@@ -56,6 +48,11 @@ const emptyForm = (): FormState => ({
 /** A label for a record that has no single name field. */
 function labelOf(location: Location): string {
   return location.station || location.type || `Track ${location.track}`;
+}
+
+/** How a TypeDetail row reads in the dropdown and on a saved record. */
+function typeLabel(row: TypeDetailRow): string {
+  return `${(row.taskNumber ?? "").trim()} ${(row.task ?? "").trim()}`.trim();
 }
 
 /** AWSTime wants HH:MM:SS; <input type="time"> gives HH:MM. */
@@ -77,13 +74,21 @@ function App() {
   const armedRef = useRef(false);
 
   const [locations, setLocations] = useState<Location[]>([]);
-  const [categories, setCategories] = useState<string[]>([]);
+  const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [mapReady, setMapReady] = useState(false);
   const [armed, setArmed] = useState(false);
   const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [logoMissing, setLogoMissing] = useState(false);
+  const [typeDetails, setTypeDetails] = useState<TypeDetailRow[]>([]);
+  const [entry, setEntry] = useState({
+    date: new Date().toISOString().slice(0, 10),
+    time: "",
+    track: "0",
+    category: "",
+    typeId: "",
+  });
   const [error, setError] = useState<string | null>(null);
 
   // Keep the click handler's view of "armed" current without rebuilding the map.
@@ -210,13 +215,35 @@ function App() {
   // Category rows suggest values for the required category field.
   useEffect(() => {
     let active = true;
-    client.models.Category.list().then(({ data }) => {
+    client.models.Category.list({ limit: 1000 }).then(({ data }) => {
       if (!active || !data) return;
-      setCategories(
-        [...new Set(data.map((row) => row.category))].sort((a, b) =>
-          a.localeCompare(b)
-        )
+      const seen = new Set<string>();
+      const rows = data
+        .filter((row) => {
+          const name = row.category.trim();
+          if (!name || seen.has(name)) return false;
+          seen.add(name);
+          return true;
+        })
+        .sort((a, b) => a.category.trim().localeCompare(b.category.trim()));
+      setCategories(rows);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // TypeDetail rows fill the Type dropdown.
+  useEffect(() => {
+    let active = true;
+    client.models.TypeDetail.list({ limit: 1000 }).then(({ data }) => {
+      if (!active || !data) return;
+      const rows = [...data].sort((a, b) =>
+        (a.taskNumber ?? "").trim().localeCompare((b.taskNumber ?? "").trim(), undefined, {
+          numeric: true,
+        })
       );
+      setTypeDetails(rows);
     });
     return () => {
       active = false;
@@ -247,30 +274,33 @@ function App() {
     event.preventDefault();
     if (!point) return;
 
-    const track = Number(form.track);
+    const track = Number(entry.track);
     const length = Number(form.length);
+    const selectedType = typeDetails.find((row) => row.id === entry.typeId);
     if (
-      !form.date ||
-      !form.category.trim() ||
-      !form.type.trim() ||
+      !entry.date ||
+      !entry.category.trim() ||
+      !selectedType ||
       !Number.isFinite(track) ||
       !Number.isFinite(length)
     ) {
-      setError("Date, track, category, type and length are required.");
+      setError(
+        "Date, Track, Category and Type come from the row at the top of the page; Length is required here."
+      );
       return;
     }
 
     setSaving(true);
     setError(null);
     const { errors } = await client.models.Location01.create({
-      date: form.date,
-      time: toAwsTime(form.time),
+      date: entry.date,
+      time: toAwsTime(entry.time),
       track,
       length,
       lat: point.lat,
       lng: point.lng,
-      category: form.category.trim(),
-      type: form.type.trim(),
+      category: entry.category.trim(),
+      type: typeLabel(selectedType),
       station: form.station || undefined,
       diameter: optionalNumber(form.diameter),
       width: optionalNumber(form.width),
@@ -285,6 +315,20 @@ function App() {
     }
     setPoint(null);
   }
+
+  // Category -> TypeDetail. categoryId is the real link; the plain category
+  // string is also accepted so rows loaded before the link existed still show.
+  const selectedCategoryId = categories.find(
+    (row) => row.category.trim() === entry.category
+  )?.id;
+
+  const visibleTypes = entry.category
+    ? typeDetails.filter(
+        (row) =>
+          (!!row.categoryId && row.categoryId === selectedCategoryId) ||
+          (row.category ?? "").trim() === entry.category
+      )
+    : typeDetails;
 
   const header = (
     <>
@@ -304,6 +348,104 @@ function App() {
         )}
       </header>
       <hr className="page__rule" />
+      <nav className="page__actions">
+        {["QC", "+New", "Station", "Computer"].map((label) => (
+          <button key={label} type="button" className="is-toolbar">
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      <div className="page__fields">
+        <label className="field field--date">
+          Date
+          <input
+            type="date"
+            value={entry.date}
+            onChange={(event) =>
+              setEntry((current) => ({ ...current, date: event.target.value }))
+            }
+          />
+        </label>
+        <label className="field field--time">
+          Time
+          <input
+            type="time"
+            value={entry.time}
+            onChange={(event) =>
+              setEntry((current) => ({ ...current, time: event.target.value }))
+            }
+          />
+        </label>
+        <label className="field field--num">
+          Track
+          <input
+            type="number"
+            step="1"
+            value={entry.track}
+            onChange={(event) =>
+              setEntry((current) => ({ ...current, track: event.target.value }))
+            }
+          />
+        </label>
+        <label className="field field--category">
+          Category
+          <select
+            value={entry.category}
+            onChange={(event) => {
+              const category = event.target.value;
+              setEntry((current) => {
+                const stillValid = typeDetails.some(
+                  (row) =>
+                    row.id === current.typeId &&
+                    (!category ||
+                      (row.category ?? "").trim() === category ||
+                      (!!row.categoryId &&
+                        row.categoryId ===
+                          categories.find((c) => c.category.trim() === category)?.id))
+                );
+                return {
+                  ...current,
+                  category,
+                  typeId: stillValid ? current.typeId : "",
+                };
+              });
+            }}
+          >
+            <option value="">
+              {categories.length ? "Select a category…" : "No Category rows"}
+            </option>
+            {categories.map((row) => (
+              <option key={row.id} value={row.category.trim()}>
+                {row.category.trim()}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field field--type">
+          Type
+          <select
+            value={entry.typeId}
+            onChange={(event) =>
+              setEntry((current) => ({ ...current, typeId: event.target.value }))
+            }
+          >
+            <option value="">
+              {!typeDetails.length
+                ? "No TypeDetail rows"
+                : visibleTypes.length
+                  ? "Select a type…"
+                  : "No types in this category"}
+            </option>
+            {visibleTypes.map((row) => (
+              <option key={row.id} value={row.id}>
+                {typeLabel(row)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
       <div className="page__spacer" aria-hidden="true" />
     </>
   );
@@ -356,19 +498,10 @@ function App() {
           <p className="panel__count">
             {point.lat.toFixed(5)}, {point.lng.toFixed(5)}
           </p>
+          <p className="panel__count">
+            Date, Time, Track, Category and Type come from the top row.
+          </p>
 
-          <label>
-            Date<span aria-hidden>*</span>
-            <input type="date" required {...field("date")} />
-          </label>
-          <label>
-            Time
-            <input type="time" {...field("time")} />
-          </label>
-          <label>
-            Track<span aria-hidden>*</span>
-            <input type="number" step="1" required {...field("track")} />
-          </label>
           <label>
             Length<span aria-hidden>*</span>
             <input type="number" step="any" required {...field("length")} />
@@ -380,19 +513,6 @@ function App() {
           <label>
             Width
             <input type="number" step="any" {...field("width")} />
-          </label>
-          <label>
-            Category<span aria-hidden>*</span>
-            <input list="category-options" required {...field("category")} />
-          </label>
-          <datalist id="category-options">
-            {categories.map((value) => (
-              <option key={value} value={value} />
-            ))}
-          </datalist>
-          <label>
-            Type<span aria-hidden>*</span>
-            <input required {...field("type")} />
           </label>
           <label>
             Station

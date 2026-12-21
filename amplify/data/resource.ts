@@ -28,6 +28,7 @@ const schema = a.schema({
   Category: a
     .model({
       category: a.string().required(),
+      typeDetails: a.hasMany("TypeDetail", "categoryId"),
     })
     .authorization((allow) => [allow.publicApiKey()]),
 
@@ -36,7 +37,12 @@ const schema = a.schema({
   // underscores, so # and - cannot appear in them.
   TypeDetail: a
     .model({
+      // category keeps the plain name the rows were loaded with; categoryId
+      // is the link to a Category record. categoryRef cannot be called
+      // "category" because that field name is already taken.
       category: a.string(),
+      categoryId: a.id(),
+      categoryRef: a.belongsTo("Category", "categoryId"),
       taskNumber: a.string(),
       task: a.string(),
       unitPrice: a.float(),

@@ -44,6 +44,73 @@
   border-top: 1px solid #ddd;
 }
 
+.page__actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 24px 0;
+}
+
+button.is-toolbar {
+  background-color: #fff;
+  color: #5b3ea8;
+  border: 1px solid #c9bbe8;
+}
+
+button.is-toolbar:hover {
+  background-color: #f4f0fc;
+  border-color: #7551c2;
+}
+
+.page__fields {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 12px 24px 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.72rem;
+  color: #555;
+}
+
+.field input,
+.field select {
+  padding: 6px 8px;
+  border: 1px solid #c9c9c9;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.9rem;
+  color: #213547;
+  background-color: #fff;
+}
+
+.field--num input {
+  width: 80px;
+}
+
+.field--category {
+  min-width: 170px;
+}
+
+.field--category select {
+  width: 100%;
+}
+
+.field--type {
+  width: 300px;
+}
+
+.field--type select {
+  width: 100%;
+}
+
 /* "skip 5 lines" before the map */
 .page__spacer {
   flex: none;
