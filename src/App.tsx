@@ -1069,6 +1069,14 @@ function App() {
     syncingScrollRef.current = false;
   }
 
+  const legendCategories = Array.from(
+    new Set(
+      locations
+        .map((row) => (row.category ?? "").trim())
+        .filter(Boolean)
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
   return (
     <div className="page">
       {header}
