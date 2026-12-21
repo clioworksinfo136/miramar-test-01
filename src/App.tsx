@@ -192,7 +192,10 @@ function App() {
 
   const [activeTab, setActiveTab] = useState<"map" | "date">("map");
   const [dateRows, setDateRows] = useState<DateRow[]>([]);
-  const [dateSortDir, setDateSortDir] = useState<"desc" | "asc">("desc");
+  const [dateSort, setDateSort] = useState<{
+    field: "date" | "hight" | "lowt";
+    dir: "desc" | "asc";
+  }>({ field: "date", dir: "desc" });
   const [mapStyle, setMapStyle] = useState<MapStyleKey>("streets");
   const appliedStyleRef = useRef<MapStyleKey>("streets");
 
@@ -1269,11 +1272,27 @@ function App() {
     )
   ).sort((a, b) => a.localeCompare(b));
 
-  const sortedDateRows = [...dateRows].sort((a, b) =>
-    dateSortDir === "desc"
-      ? (b.date ?? "").localeCompare(a.date ?? "")
-      : (a.date ?? "").localeCompare(b.date ?? "")
-  );
+  const toggleDateSort = (field: "date" | "hight" | "lowt") => {
+    setDateSort((current) =>
+      current.field === field
+        ? { field, dir: current.dir === "desc" ? "asc" : "desc" }
+        : { field, dir: "desc" }
+    );
+  };
+
+  const sortedDateRows = [...dateRows].sort((a, b) => {
+    if (dateSort.field === "date") {
+      return dateSort.dir === "desc"
+        ? (b.date ?? "").localeCompare(a.date ?? "")
+        : (a.date ?? "").localeCompare(b.date ?? "");
+    }
+    const av = a[dateSort.field];
+    const bv = b[dateSort.field];
+    if (av == null && bv == null) return 0;
+    if (av == null) return 1;
+    if (bv == null) return -1;
+    return dateSort.dir === "desc" ? bv - av : av - bv;
+  });
 
   return (
     <div className="page">
@@ -1412,18 +1431,45 @@ function App() {
                       <button
                         type="button"
                         className="date-tab__sort"
-                        onClick={() =>
-                          setDateSortDir((dir) =>
-                            dir === "desc" ? "asc" : "desc"
-                          )
-                        }
+                        onClick={() => toggleDateSort("date")}
                       >
-                        Date {dateSortDir === "desc" ? "▼" : "▲"}
+                        Date
+                        {dateSort.field === "date"
+                          ? dateSort.dir === "desc"
+                            ? " ▼"
+                            : " ▲"
+                          : ""}
                       </button>
                     </th>
                     <th>Weather</th>
-                    <th>High Temp</th>
-                    <th>Low Temp</th>
+                    <th>
+                      <button
+                        type="button"
+                        className="date-tab__sort"
+                        onClick={() => toggleDateSort("hight")}
+                      >
+                        High Temp
+                        {dateSort.field === "hight"
+                          ? dateSort.dir === "desc"
+                            ? " ▼"
+                            : " ▲"
+                          : ""}
+                      </button>
+                    </th>
+                    <th>
+                      <button
+                        type="button"
+                        className="date-tab__sort"
+                        onClick={() => toggleDateSort("lowt")}
+                      >
+                        Low Temp
+                        {dateSort.field === "lowt"
+                          ? dateSort.dir === "desc"
+                            ? " ▼"
+                            : " ▲"
+                          : ""}
+                      </button>
+                    </th>
                     <th>Supervisor</th>
                     <th>Inspector</th>
                     <th>Labor</th>
