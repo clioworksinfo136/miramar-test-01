@@ -59,6 +59,8 @@ const schema = a.schema({
       unitMeasure: a.string(),
       quantity: a.float(),
       price: a.float(),
+      weight: a.float(),
+      unitWeight: a.float(),
     })
     .authorization((allow) => [allow.publicApiKey()]),
 
