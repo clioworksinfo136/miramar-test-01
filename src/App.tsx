@@ -14,7 +14,11 @@ import "./App.css";
 const client = generateClient<Schema>();
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
-const MAP_STYLE = "mapbox://styles/mapbox/streets-v12";
+const MAP_STYLES = {
+  light: "mapbox://styles/mapbox/light-v11",
+  satellite: "mapbox://styles/mapbox/satellite-streets-v12",
+} as const;
+type MapStyleKey = keyof typeof MAP_STYLES;
 
 // Municipal limits of the City of Miramar, FL, taken from the OpenStreetMap
 // administrative boundary in miramar-boundary.json. The city is a long
@@ -78,6 +82,61 @@ function typeLabel(row: TypeDetailRow): string {
   return `${(row.taskNumber ?? "").trim()} ${(row.task ?? "").trim()}`.trim();
 }
 
+function syncLocationSource(map: mapboxgl.Map, items: Location[]) {
+  const source = map.getSource(LOCATION_SOURCE) as
+    | mapboxgl.GeoJSONSource
+    | undefined;
+  if (!source) return;
+
+  source.setData({
+    type: "FeatureCollection",
+    features: items
+      .filter(
+        (location) =>
+          Number.isFinite(location.lng) && Number.isFinite(location.lat)
+      )
+      .map((location) => ({
+        type: "Feature" as const,
+        geometry: {
+          type: "Point" as const,
+          coordinates: [location.lng, location.lat],
+        },
+        properties: {
+          id: location.id,
+        },
+      })),
+  });
+}
+
+function syncRulerSource(
+  map: mapboxgl.Map,
+  pts: Array<{ lat: number; lng: number }>
+) {
+  const source = map.getSource(RULER_SOURCE) as
+    | mapboxgl.GeoJSONSource
+    | undefined;
+  if (!source) return;
+
+  const features: GeoJSON.Feature[] = pts.map((pt) => ({
+    type: "Feature",
+    geometry: { type: "Point", coordinates: [pt.lng, pt.lat] },
+    properties: {},
+  }));
+
+  if (pts.length >= 2) {
+    features.push({
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: pts.map((pt) => [pt.lng, pt.lat]),
+      },
+      properties: {},
+    });
+  }
+
+  source.setData({ type: "FeatureCollection", features });
+}
+
 function App() {
   const scrollRootRef = useRef<HTMLDivElement>(null);
   const syncingScrollRef = useRef(false);
@@ -86,6 +145,9 @@ function App() {
   const pickedMarkerRef = useRef<mapboxgl.Marker | null>(null);
   const popupRef = useRef<mapboxgl.Popup | null>(null);
   const rulerButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const [mapStyle, setMapStyle] = useState<MapStyleKey>("light");
+  const appliedStyleRef = useRef<MapStyleKey>("light");
 
   const [locations, setLocations] = useState<Location[]>([]);
   const locationsRef = useRef<Location[]>([]);
@@ -101,6 +163,10 @@ function App() {
   const [rulerPoints, setRulerPoints] = useState<
     Array<{ lat: number; lng: number }>
   >([]);
+  const rulerPointsRef = useRef<Array<{ lat: number; lng: number }>>([]);
+  useEffect(() => {
+    rulerPointsRef.current = rulerPoints;
+  }, [rulerPoints]);
 
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [mapReady, setMapReady] = useState(false);
@@ -131,7 +197,7 @@ function App() {
     const container = containerRef.current;
     const map = new mapboxgl.Map({
       container,
-      style: MAP_STYLE,
+      style: MAP_STYLES.light,
       bounds: MIRAMAR_BOUNDS,
       fitBoundsOptions: { padding: 24 },
     });
@@ -170,7 +236,7 @@ function App() {
     map.addControl(rulerControl, "top-right");
     map.addControl(new mapboxgl.ScaleControl({ unit: "imperial" }), "bottom-right");
 
-    map.on("load", () => {
+    const ensureCustomLayers = () => {
       if (!map.getSource(BOUNDARY_SOURCE)) {
         map.addSource(BOUNDARY_SOURCE, {
           type: "geojson",
@@ -188,7 +254,7 @@ function App() {
           },
         });
       }
-      // Location01 rows, placed by their lat/lng.
+
       if (!map.getSource(LOCATION_SOURCE)) {
         map.addSource(LOCATION_SOURCE, {
           type: "geojson",
@@ -204,33 +270,6 @@ function App() {
             "circle-stroke-width": 1.5,
             "circle-stroke-color": "#fff",
           },
-        });
-
-        map.on("mouseenter", LOCATION_LAYER, () => {
-          if (!measuringRef.current) {
-            map.getCanvas().style.cursor = "pointer";
-          }
-        });
-        map.on("mouseleave", LOCATION_LAYER, () => {
-          map.getCanvas().style.cursor = measuringRef.current
-            ? "crosshair"
-            : "";
-        });
-        map.on("click", LOCATION_LAYER, (event) => {
-          if (measuringRef.current) {
-            setRulerPoints((current) => [
-              ...current,
-              { lat: event.lngLat.lat, lng: event.lngLat.lng },
-            ]);
-            return;
-          }
-          const feature = event.features?.[0] as
-            | { properties?: Record<string, unknown> }
-            | undefined;
-          const id = feature?.properties?.id;
-          if (typeof id === "string" && id) {
-            setPopupState({ id, container: document.createElement("div") });
-          }
         });
       }
 
@@ -265,7 +304,45 @@ function App() {
         });
       }
 
+      syncLocationSource(map, locationsRef.current);
+      syncRulerSource(map, rulerPointsRef.current);
+    };
+
+    map.on("load", () => {
+      ensureCustomLayers();
+
+      map.on("mouseenter", LOCATION_LAYER, () => {
+        if (!measuringRef.current) {
+          map.getCanvas().style.cursor = "pointer";
+        }
+      });
+      map.on("mouseleave", LOCATION_LAYER, () => {
+        map.getCanvas().style.cursor = measuringRef.current
+          ? "crosshair"
+          : "";
+      });
+      map.on("click", LOCATION_LAYER, (event) => {
+        if (measuringRef.current) {
+          setRulerPoints((current) => [
+            ...current,
+            { lat: event.lngLat.lat, lng: event.lngLat.lng },
+          ]);
+          return;
+        }
+        const feature = event.features?.[0] as
+          | { properties?: Record<string, unknown> }
+          | undefined;
+        const id = feature?.properties?.id;
+        if (typeof id === "string" && id) {
+          setPopupState({ id, container: document.createElement("div") });
+        }
+      });
+
       setMapReady(true);
+    });
+
+    map.on("style.load", () => {
+      ensureCustomLayers();
     });
 
     map.on("click", (event) => {
@@ -462,31 +539,17 @@ function App() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-
-    const source = map.getSource(LOCATION_SOURCE) as
-      | mapboxgl.GeoJSONSource
-      | undefined;
-    if (!source) return;
-
-    source.setData({
-      type: "FeatureCollection",
-      features: locations
-        .filter(
-          (location) =>
-            Number.isFinite(location.lng) && Number.isFinite(location.lat)
-        )
-        .map((location) => ({
-          type: "Feature" as const,
-          geometry: {
-            type: "Point" as const,
-            coordinates: [location.lng, location.lat],
-          },
-          properties: {
-            id: location.id,
-          },
-        })),
-    });
+    syncLocationSource(map, locations);
   }, [locations, mapReady]);
+
+  // Switch between Light and Satellite map styles.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    if (appliedStyleRef.current === mapStyle) return;
+    appliedStyleRef.current = mapStyle;
+    map.setStyle(MAP_STYLES[mapStyle]);
+  }, [mapStyle, mapReady]);
 
   // Mark the spot the user clicked until it is saved or dismissed.
   useEffect(() => {
@@ -521,30 +584,7 @@ function App() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-
-    const source = map.getSource(RULER_SOURCE) as
-      | mapboxgl.GeoJSONSource
-      | undefined;
-    if (!source) return;
-
-    const features: GeoJSON.Feature[] = rulerPoints.map((pt) => ({
-      type: "Feature",
-      geometry: { type: "Point", coordinates: [pt.lng, pt.lat] },
-      properties: {},
-    }));
-
-    if (rulerPoints.length >= 2) {
-      features.push({
-        type: "Feature",
-        geometry: {
-          type: "LineString",
-          coordinates: rulerPoints.map((pt) => [pt.lng, pt.lat]),
-        },
-        properties: {},
-      });
-    }
-
-    source.setData({ type: "FeatureCollection", features });
+    syncRulerSource(map, rulerPoints);
   }, [rulerPoints, mapReady]);
 
   // Open a compact, scrollable attribute editor popup for the clicked point.
@@ -1003,6 +1043,30 @@ function App() {
         <div className="map-scroll-spacer" aria-hidden="true" />
         <div className="map-sticky-stage">
           <div ref={containerRef} className="map-container" />
+          <div
+            className="map-style-switch"
+            role="group"
+            aria-label="Map style"
+          >
+            <button
+              type="button"
+              className={`map-style-switch__btn${
+                mapStyle === "light" ? " is-active" : ""
+              }`}
+              onClick={() => setMapStyle("light")}
+            >
+              Light
+            </button>
+            <button
+              type="button"
+              className={`map-style-switch__btn${
+                mapStyle === "satellite" ? " is-active" : ""
+              }`}
+              onClick={() => setMapStyle("satellite")}
+            >
+              Satellite
+            </button>
+          </div>
           {(measuring || rulerPoints.length > 0) && (
           <div className="ruler-hud">
             <span className="ruler-hud__dist">
