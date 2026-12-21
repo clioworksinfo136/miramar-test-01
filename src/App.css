@@ -1,7 +1,59 @@
-.map-root {
-  position: relative;
+.page {
+  display: flex;
+  flex-direction: column;
   height: 100vh;
   width: 100vw;
+}
+
+.page__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 24px 10px;
+}
+
+.page__title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.page__logo {
+  height: 48px;
+  width: auto;
+  display: block;
+}
+
+.page__logo--missing {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px dashed #bbb;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  color: #888;
+  white-space: nowrap;
+}
+
+.page__rule {
+  flex: none;
+  margin: 0 24px;
+  border: 0;
+  border-top: 1px solid #ddd;
+}
+
+/* "skip 5 lines" before the map */
+.page__spacer {
+  flex: none;
+  height: calc(5 * 1.5rem);
+}
+
+.map-root {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
 }
 
 .map-container {
@@ -22,7 +74,8 @@
   text-align: left;
 }
 
-.panel h1 {
+.panel h1,
+.panel h2 {
   margin: 0 0 4px;
   font-size: 1.1rem;
 }

@@ -83,6 +83,7 @@ function App() {
   const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [logoMissing, setLogoMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Keep the click handler's view of "armed" current without rebuilding the map.
@@ -135,9 +136,24 @@ function App() {
       setArmed(false);
     });
 
+    // Once the user moves the map, its view is theirs to keep.
+    let userMoved = false;
+    const markMoved = (event: { originalEvent?: unknown }) => {
+      if (event.originalEvent) userMoved = true;
+    };
+    map.on("dragstart", markMoved);
+    map.on("zoomstart", markMoved);
+    map.on("rotatestart", markMoved);
+
     // The canvas is sized when the map is built; without this it keeps that
-    // first size and leaves the rest of the container blank.
-    const resizeObserver = new ResizeObserver(() => map.resize());
+    // first size and leaves the rest of the container blank. Re-fitting after
+    // a resize keeps Miramar framed while the layout settles.
+    const resizeObserver = new ResizeObserver(() => {
+      map.resize();
+      if (!userMoved) {
+        map.fitBounds(MIRAMAR_BOUNDS, { padding: 24, duration: 0 });
+      }
+    });
     resizeObserver.observe(container);
 
     mapRef.current = map;
@@ -270,16 +286,41 @@ function App() {
     setPoint(null);
   }
 
+  const header = (
+    <>
+      <header className="page__header">
+        <h1 className="page__title">City of Miramar - Project</h1>
+        {logoMissing ? (
+          <span className="page__logo page__logo--missing">
+            add public/miramar-logo.png
+          </span>
+        ) : (
+          <img
+            className="page__logo"
+            src="/miramar-logo.png"
+            alt="City of Miramar"
+            onError={() => setLogoMissing(true)}
+          />
+        )}
+      </header>
+      <hr className="page__rule" />
+      <div className="page__spacer" aria-hidden="true" />
+    </>
+  );
+
   if (!MAPBOX_TOKEN) {
     return (
-      <div className="map-root">
-        <div className="panel panel--notice">
-          <h1>Map unavailable</h1>
-          <p>
-            Set <code>VITE_MAPBOX_TOKEN</code> to a Mapbox <strong>public</strong>{" "}
-            token (<code>pk.*</code>) in <code>.env.local</code>, then restart the
-            dev server.
-          </p>
+      <div className="page">
+        {header}
+        <div className="map-root">
+          <div className="panel panel--notice">
+            <h2>Map unavailable</h2>
+            <p>
+              Set <code>VITE_MAPBOX_TOKEN</code> to a Mapbox{" "}
+              <strong>public</strong> token (<code>pk.*</code>) in{" "}
+              <code>.env.local</code>, then restart the dev server.
+            </p>
+          </div>
         </div>
       </div>
     );
@@ -292,23 +333,25 @@ function App() {
   });
 
   return (
-    <div className="map-root">
-      <div ref={containerRef} className="map-container" />
+    <div className="page">
+      {header}
+      <div className="map-root">
+        <div ref={containerRef} className="map-container" />
 
-      <div className="panel">
-        <h1>Locations</h1>
-        <p className="panel__count">{locations.length} mapped</p>
-        <button
-          className={armed ? "is-active" : undefined}
-          onClick={() => setArmed((value) => !value)}
-          disabled={point !== null}
-        >
-          {armed ? "Click the map…" : "+ add location"}
-        </button>
-      </div>
+        <div className="panel">
+          <h2>Locations</h2>
+          <p className="panel__count">{locations.length} mapped</p>
+          <button
+            className={armed ? "is-active" : undefined}
+            onClick={() => setArmed((value) => !value)}
+            disabled={point !== null}
+          >
+            {armed ? "Click the map…" : "+ add location"}
+          </button>
+        </div>
 
-      {point && (
-        <form className="panel panel--form" onSubmit={saveLocation}>
+        {point && (
+          <form className="panel panel--form" onSubmit={saveLocation}>
           <h2>New location</h2>
           <p className="panel__count">
             {point.lat.toFixed(5)}, {point.lng.toFixed(5)}
@@ -379,8 +422,9 @@ function App() {
               Cancel
             </button>
           </div>
-        </form>
-      )}
+          </form>
+        )}
+      </div>
     </div>
   );
 }
