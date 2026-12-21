@@ -37,6 +37,28 @@ function labelOf(location: Location): string {
   return location.station || location.type || `Track ${location.track}`;
 }
 
+/** Great-circle distance between two points, in feet. */
+function distanceFeet(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number }
+): number {
+  const R = 6371008.8; // mean Earth radius, metres
+  const rad = (value: number) => (value * Math.PI) / 180;
+  const lat1 = rad(a.lat);
+  const lat2 = rad(b.lat);
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h)) * 3.280839895;
+}
+
+/** Orders a track's points by date, then time, then creation as a tiebreak. */
+function chainOrder(row: Location): string {
+  return `${row.date ?? ""} ${row.time ?? "00:00:00"} ${row.createdAt ?? ""}`;
+}
+
 /** AWSTime wants HH:MM:SS; <input type="time"> gives HH:MM. */
 function toAwsTime(value: string): string | undefined {
   if (!value) return undefined;
@@ -340,6 +362,43 @@ function App() {
   }, [point, mapReady]);
 
 
+  /**
+   * Re-walks one track in date/time order: the first point is 0 and every
+   * later point carries its distance from the point before it. Inserting a
+   * point in the middle changes the point after it too, so the whole chain
+   * is rewritten rather than just the new row.
+   */
+  async function relengthTrack(
+    track: number,
+    savedId?: string
+  ): Promise<{ saved: number | null; points: number }> {
+    const { data } = await client.models.Location01.list({ limit: 1000 });
+    const rows = (data ?? [])
+      .filter(
+        (row) =>
+          row.track === track &&
+          Number.isFinite(row.lat) &&
+          Number.isFinite(row.lng)
+      )
+      .sort((a, b) => chainOrder(a).localeCompare(chainOrder(b)));
+
+    let previous: Location | null = null;
+    let saved: number | null = null;
+
+    for (const row of rows) {
+      const length = previous
+        ? Math.round(distanceFeet(previous, row) * 100) / 100
+        : 0;
+      if (Math.abs((row.length ?? 0) - length) > 0.005) {
+        await client.models.Location01.update({ id: row.id, length });
+      }
+      if (row.id === savedId) saved = length;
+      previous = row;
+    }
+
+    return { saved, points: rows.length };
+  }
+
   async function addLocation() {
     if (!point) {
       setNotice({ kind: "warn", text: "Click a point on the map first." });
@@ -362,27 +421,33 @@ function App() {
 
     setSaving(true);
     setNotice(null);
-    const { errors } = await client.models.Location01.create({
+    const { data: saved, errors } = await client.models.Location01.create({
       date: entry.date,
       time: toAwsTime(entry.time),
       track,
       category: entry.category.trim(),
       type: typeLabel(selectedType!),
-      // The top row has no Length box, so records are saved with 0.
+      // Replaced below by the distance from the previous point in the track.
       length: 0,
       lat: point.lat,
       lng: point.lng,
     });
-    setSaving(false);
 
     if (errors?.length) {
+      setSaving(false);
       setNotice({ kind: "warn", text: errors.map((e) => e.message).join("; ") });
       return;
     }
 
+    const { saved: length, points } = await relengthTrack(track, saved?.id);
+    setSaving(false);
+
     setNotice({
       kind: "ok",
-      text: `Saved at ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}.`,
+      text:
+        length === 0
+          ? `Saved as the first point of track ${track}; length 0.`
+          : `Saved at ${length?.toFixed(2)} ft from the previous point in track ${track} (${points} points).`,
     });
     setPoint(null);
   }
