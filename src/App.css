@@ -46,3 +46,55 @@
   line-height: 1.45;
   color: #333;
 }
+
+.panel--form {
+  top: 16px;
+  left: 220px;
+  width: 230px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.panel--form h2 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.panel--form label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 0.78rem;
+  color: #444;
+}
+
+.panel--form label span {
+  color: #b3261e;
+}
+
+.panel--form input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 2px;
+  padding: 5px 7px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.panel__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.panel__error {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  color: #b3261e;
+}
+
+button.is-secondary {
+  background-color: #eee;
+  color: #333;
+}

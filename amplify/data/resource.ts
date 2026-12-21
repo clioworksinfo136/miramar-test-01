@@ -8,11 +8,19 @@ specifies that any user authenticated via an API key can "create", "read",
 const schema = a.schema({
   Location01: a
     .model({
-      name: a.string().required(),
+      date: a.date().required(),
+      time: a.time(),
+      track: a.integer().required(),
+      type: a.string(),
+      diameter: a.float(),
+      length: a.float().required(),
+      lat: a.float().required(),
+      lng: a.float().required(),
+      username: a.string(),
       description: a.string(),
-      address: a.string(),
-      latitude: a.float(),
-      longitude: a.float(),
+      width: a.float(),
+      photos: a.string().array(),
+      station: a.string(),
     })
     .authorization((allow) => [allow.publicApiKey()]),
 });
