@@ -643,25 +643,31 @@ function App() {
     }
 
     const chosenType = typeLabel(selectedType!);
-    const pipeCategoryId = categories.find(
-      (c) => (c.category ?? "").trim().toLowerCase() === "pipe"
-    )?.id;
-    const isPipeType =
-      entry.category.trim().toLowerCase() === "pipe" ||
-      (selectedType!.category ?? "").trim().toLowerCase() === "pipe" ||
-      (!!pipeCategoryId && selectedType!.categoryId === pipeCategoryId);
+    const exemptCategories = new Set(["fitting", "valve"]);
+    const exemptCategoryIds = new Set(
+      categories
+        .filter((c) =>
+          exemptCategories.has((c.category ?? "").trim().toLowerCase())
+        )
+        .map((c) => c.id)
+    );
+    const isExemptType =
+      exemptCategories.has(entry.category.trim().toLowerCase()) ||
+      exemptCategories.has((selectedType!.category ?? "").trim().toLowerCase()) ||
+      (!!selectedType!.categoryId &&
+        exemptCategoryIds.has(selectedType!.categoryId));
 
-    if (!isPipeType) {
+    if (!isExemptType) {
       const mismatch = locations.find(
         (row) =>
           row.track === track &&
-          (row.category ?? "").trim().toLowerCase() !== "pipe" &&
+          !exemptCategories.has((row.category ?? "").trim().toLowerCase()) &&
           row.type !== chosenType
       );
       if (mismatch) {
         setNotice({
           kind: "warn",
-          text: `Track ${track} already uses type "${mismatch.type}". Select the same type for this track (unless Category is Pipe).`,
+          text: `Track ${track} already uses type "${mismatch.type}". Select the same type for this track (unless Category is Fitting or Valve).`,
         });
         return;
       }
