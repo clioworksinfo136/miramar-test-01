@@ -8,6 +8,7 @@ import {
   LocationPopup,
   type LocationOptionalUpdates,
 } from "./LocationPopup";
+import { DateFormModal, type DateRecordInput } from "./DateFormModal";
 import miramarBoundary from "./miramar-boundary.json";
 import "./App.css";
 
@@ -230,6 +231,15 @@ function App() {
     { kind: "warn" | "ok"; text: string } | null
   >(null);
   const [saving, setSaving] = useState(false);
+  const [pendingDatePrompt, setPendingDatePrompt] = useState<{
+    date: string;
+    track: number;
+    chosenType: string;
+    lat: number;
+    lng: number;
+    time: string | undefined;
+    category: string;
+  } | null>(null);
 
   // Create the map once.
   useEffect(() => {
@@ -859,6 +869,51 @@ function App() {
     return { saved, points: rows.length };
   }
 
+  async function saveLocationPoint(payload: {
+    date: string;
+    time: string | undefined;
+    track: number;
+    category: string;
+    chosenType: string;
+    lat: number;
+    lng: number;
+  }) {
+    setSaving(true);
+    setNotice(null);
+    const { data: saved, errors } = await client.models.Location01.create({
+      date: payload.date,
+      time: payload.time,
+      track: payload.track,
+      category: payload.category,
+      type: payload.chosenType,
+      // Replaced below by the distance from the previous point in the track.
+      length: 0,
+      lat: payload.lat,
+      lng: payload.lng,
+    });
+
+    if (errors?.length) {
+      setSaving(false);
+      setNotice({ kind: "warn", text: errors.map((e) => e.message).join("; ") });
+      return;
+    }
+
+    const { saved: length, points } = await relengthTrack(
+      payload.track,
+      saved?.id
+    );
+    setSaving(false);
+
+    setNotice({
+      kind: "ok",
+      text:
+        length === 0
+          ? `Saved as the first point of track ${payload.track}; length 0.`
+          : `Saved at ${length?.toFixed(2)} ft from the previous point in track ${payload.track} (${points} points).`,
+    });
+    setPoint(null);
+  }
+
   async function addLocation() {
     if (!point) {
       setNotice({ kind: "warn", text: "Click a point on the map first." });
@@ -910,37 +965,51 @@ function App() {
       }
     }
 
-    setSaving(true);
-    setNotice(null);
-    const { data: saved, errors } = await client.models.Location01.create({
+    const payload = {
       date: entry.date,
       time: toAwsTime(entry.time),
       track,
       category: entry.category.trim(),
-      type: chosenType,
-      // Replaced below by the distance from the previous point in the track.
-      length: 0,
+      chosenType,
       lat: point.lat,
       lng: point.lng,
-    });
+    };
 
-    if (errors?.length) {
-      setSaving(false);
-      setNotice({ kind: "warn", text: errors.map((e) => e.message).join("; ") });
+    const { data: existingDates, errors: dateErrors } =
+      await client.models.Date.list({
+        filter: { date: { eq: entry.date } },
+        limit: 1,
+      });
+
+    if (dateErrors?.length) {
+      setNotice({
+        kind: "warn",
+        text: dateErrors.map((e) => e.message).join("; "),
+      });
       return;
     }
 
-    const { saved: length, points } = await relengthTrack(track, saved?.id);
-    setSaving(false);
+    if (!existingDates?.length) {
+      setPendingDatePrompt(payload);
+      return;
+    }
 
-    setNotice({
-      kind: "ok",
-      text:
-        length === 0
-          ? `Saved as the first point of track ${track}; length 0.`
-          : `Saved at ${length?.toFixed(2)} ft from the previous point in track ${track} (${points} points).`,
-    });
-    setPoint(null);
+    await saveLocationPoint(payload);
+  }
+
+  async function handleSaveNewDate(
+    values: DateRecordInput
+  ): Promise<{ ok: boolean; error?: string }> {
+    const { errors } = await client.models.Date.create(values);
+    if (errors?.length) {
+      return { ok: false, error: errors.map((e) => e.message).join("; ") };
+    }
+    const payload = pendingDatePrompt;
+    setPendingDatePrompt(null);
+    if (payload) {
+      await saveLocationPoint(payload);
+    }
+    return { ok: true };
   }
 
   // Category -> TypeDetail. categoryId is the real link; the plain category
@@ -1276,6 +1345,13 @@ function App() {
           )}
         </div>
       </div>
+      {pendingDatePrompt && (
+        <DateFormModal
+          date={pendingDatePrompt.date}
+          onSubmit={handleSaveNewDate}
+          onCancel={() => setPendingDatePrompt(null)}
+        />
+      )}
     </div>
   );
 }
