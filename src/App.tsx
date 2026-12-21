@@ -15,6 +15,7 @@ const client = generateClient<Schema>();
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
 const MAP_STYLES = {
+  streets: "mapbox://styles/mapbox/streets-v12",
   light: "mapbox://styles/mapbox/light-v11",
   satellite: "mapbox://styles/mapbox/satellite-streets-v12",
 } as const;
@@ -146,8 +147,8 @@ function App() {
   const popupRef = useRef<mapboxgl.Popup | null>(null);
   const rulerButtonRef = useRef<HTMLButtonElement | null>(null);
 
-  const [mapStyle, setMapStyle] = useState<MapStyleKey>("light");
-  const appliedStyleRef = useRef<MapStyleKey>("light");
+  const [mapStyle, setMapStyle] = useState<MapStyleKey>("streets");
+  const appliedStyleRef = useRef<MapStyleKey>("streets");
 
   const [locations, setLocations] = useState<Location[]>([]);
   const locationsRef = useRef<Location[]>([]);
@@ -197,7 +198,7 @@ function App() {
     const container = containerRef.current;
     const map = new mapboxgl.Map({
       container,
-      style: MAP_STYLES.light,
+      style: MAP_STYLES.streets,
       bounds: MIRAMAR_BOUNDS,
       fitBoundsOptions: { padding: 24 },
     });
@@ -1048,6 +1049,15 @@ function App() {
             role="group"
             aria-label="Map style"
           >
+            <button
+              type="button"
+              className={`map-style-switch__btn${
+                mapStyle === "streets" ? " is-active" : ""
+              }`}
+              onClick={() => setMapStyle("streets")}
+            >
+              Streets
+            </button>
             <button
               type="button"
               className={`map-style-switch__btn${
