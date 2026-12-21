@@ -740,6 +740,20 @@ button.is-secondary {
   white-space: nowrap;
 }
 
+.date-tab__sort {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+
+.date-tab__sort:hover {
+  border-color: transparent;
+  text-decoration: underline;
+}
+
 .ruler-ctrl-btn {
   display: flex;
   align-items: center;

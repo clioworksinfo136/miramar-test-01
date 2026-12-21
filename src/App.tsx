@@ -192,6 +192,7 @@ function App() {
 
   const [activeTab, setActiveTab] = useState<"map" | "date">("map");
   const [dateRows, setDateRows] = useState<DateRow[]>([]);
+  const [dateSortDir, setDateSortDir] = useState<"desc" | "asc">("desc");
   const [mapStyle, setMapStyle] = useState<MapStyleKey>("streets");
   const appliedStyleRef = useRef<MapStyleKey>("streets");
 
@@ -657,10 +658,7 @@ function App() {
     const load = () =>
       client.models.Date.list({ limit: 1000 }).then(({ data }) => {
         if (!active || !data) return;
-        const rows = [...data].sort((a, b) =>
-          (b.date ?? "").localeCompare(a.date ?? "")
-        );
-        setDateRows(rows);
+        setDateRows(data);
       });
 
     load();
@@ -1404,7 +1402,19 @@ function App() {
               <table className="date-tab__table">
                 <thead>
                   <tr>
-                    <th>Date</th>
+                    <th>
+                      <button
+                        type="button"
+                        className="date-tab__sort"
+                        onClick={() =>
+                          setDateSortDir((dir) =>
+                            dir === "desc" ? "asc" : "desc"
+                          )
+                        }
+                      >
+                        Date {dateSortDir === "desc" ? "▼" : "▲"}
+                      </button>
+                    </th>
                     <th>Weather</th>
                     <th>High Temp</th>
                     <th>Low Temp</th>
@@ -1417,7 +1427,7 @@ function App() {
                   </tr>
                 </thead>
                 <tbody>
-                  {dateRows.map((row) => (
+                  {sortedDateRows.map((row) => (
                     <tr key={row.id}>
                       <td>{row.date ?? "—"}</td>
                       <td>{row.weather ?? "—"}</td>
