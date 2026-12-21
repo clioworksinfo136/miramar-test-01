@@ -2,15 +2,15 @@ import { useState } from "react";
 
 export type DateRecordInput = {
   date: string;
-  weather: string;
-  hight: number;
-  lowt: number;
-  supervisor: string;
-  inspector: string;
-  labor: string;
-  remark: string;
-  comment: string;
-  equipment: string;
+  weather: string | null;
+  hight: number | null;
+  lowt: number | null;
+  supervisor: string | null;
+  inspector: string | null;
+  labor: string | null;
+  remark: string | null;
+  comment: string | null;
+  equipment: string | null;
 };
 
 type DateFormModalProps = {
@@ -40,50 +40,39 @@ export function DateFormModal({
     event.preventDefault();
     setError(null);
 
-    const trimmedWeather = weather.trim();
     const trimmedHight = hight.trim();
     const trimmedLowt = lowt.trim();
-    const trimmedSupervisor = supervisor.trim();
-    const trimmedInspector = inspector.trim();
-    const trimmedLabor = labor.trim();
-    const trimmedRemark = remark.trim();
-    const trimmedComment = comment.trim();
-    const trimmedEquipment = equipment.trim();
 
-    if (
-      !trimmedWeather ||
-      !trimmedHight ||
-      !trimmedLowt ||
-      !trimmedSupervisor ||
-      !trimmedInspector ||
-      !trimmedLabor ||
-      !trimmedRemark ||
-      !trimmedComment ||
-      !trimmedEquipment
-    ) {
-      setError("Please fill in all fields.");
-      return;
+    let parsedHight: number | null = null;
+    if (trimmedHight) {
+      parsedHight = Number(trimmedHight);
+      if (!Number.isFinite(parsedHight)) {
+        setError("High Temp must be a number.");
+        return;
+      }
     }
 
-    const parsedHight = Number(trimmedHight);
-    const parsedLowt = Number(trimmedLowt);
-    if (!Number.isFinite(parsedHight) || !Number.isFinite(parsedLowt)) {
-      setError("High Temp and Low Temp must be numbers.");
-      return;
+    let parsedLowt: number | null = null;
+    if (trimmedLowt) {
+      parsedLowt = Number(trimmedLowt);
+      if (!Number.isFinite(parsedLowt)) {
+        setError("Low Temp must be a number.");
+        return;
+      }
     }
 
     setSubmitting(true);
     const result = await onSubmit({
       date,
-      weather: trimmedWeather,
+      weather: weather.trim() || null,
       hight: parsedHight,
       lowt: parsedLowt,
-      supervisor: trimmedSupervisor,
-      inspector: trimmedInspector,
-      labor: trimmedLabor,
-      remark: trimmedRemark,
-      comment: trimmedComment,
-      equipment: trimmedEquipment,
+      supervisor: supervisor.trim() || null,
+      inspector: inspector.trim() || null,
+      labor: labor.trim() || null,
+      remark: remark.trim() || null,
+      comment: comment.trim() || null,
+      equipment: equipment.trim() || null,
     });
     setSubmitting(false);
 
