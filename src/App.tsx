@@ -1,14 +1,72 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import mapboxgl from "mapbox-gl";
+import "mapbox-gl/dist/mapbox-gl.css";
 import type { Schema } from "../amplify/data/resource";
 import { generateClient } from "aws-amplify/data";
+import "./App.css";
 
 const client = generateClient<Schema>();
 
+const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
+const MAP_STYLE = "mapbox://styles/mapbox/streets-v12";
+const INITIAL_CENTER: [number, number] = [-80.2323, 25.9861]; // Miramar, FL
+const INITIAL_ZOOM = 11;
+
 function App() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<mapboxgl.Map | null>(null);
+  const markersRef = useRef<mapboxgl.Marker[]>([]);
+  const addingRef = useRef(false);
+
   const [locations, setLocations] = useState<
     Array<Schema["Location01"]["type"]>
   >([]);
+  const [mapReady, setMapReady] = useState(false);
+  const [adding, setAdding] = useState(false);
 
+  // Keep the click handler's view of "adding" current without re-creating the map.
+  useEffect(() => {
+    addingRef.current = adding;
+  }, [adding]);
+
+  // Create the map once.
+  useEffect(() => {
+    if (!MAPBOX_TOKEN || !containerRef.current || mapRef.current) return;
+
+    mapboxgl.accessToken = MAPBOX_TOKEN;
+    const map = new mapboxgl.Map({
+      container: containerRef.current,
+      style: MAP_STYLE,
+      center: INITIAL_CENTER,
+      zoom: INITIAL_ZOOM,
+    });
+
+    map.addControl(new mapboxgl.NavigationControl(), "top-right");
+    map.addControl(new mapboxgl.ScaleControl({ unit: "imperial" }), "bottom-right");
+    map.on("load", () => setMapReady(true));
+
+    map.on("click", (event) => {
+      if (!addingRef.current) return;
+      const name = window.prompt("Location name");
+      if (!name) return;
+      client.models.Location01.create({
+        name,
+        latitude: event.lngLat.lat,
+        longitude: event.lngLat.lng,
+      });
+      setAdding(false);
+    });
+
+    mapRef.current = map;
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      setMapReady(false);
+    };
+  }, []);
+
+  // Live Location01 records.
   useEffect(() => {
     const sub = client.models.Location01.observeQuery().subscribe({
       next: (data) => setLocations([...data.items]),
@@ -16,28 +74,67 @@ function App() {
     return () => sub.unsubscribe();
   }, []);
 
-  function createLocation() {
-    const name = window.prompt("Location name");
-    if (!name) return;
-    client.models.Location01.create({ name });
+  // Mirror records onto the map as markers.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    markersRef.current.forEach((marker) => marker.remove());
+    markersRef.current = locations
+      .filter(
+        (location) =>
+          typeof location.latitude === "number" &&
+          typeof location.longitude === "number"
+      )
+      .map((location) =>
+        new mapboxgl.Marker({ color: "#7551c2" })
+          .setLngLat([location.longitude as number, location.latitude as number])
+          .setPopup(
+            new mapboxgl.Popup({ offset: 16 }).setText(
+              location.description
+                ? `${location.name} — ${location.description}`
+                : location.name
+            )
+          )
+          .addTo(map)
+      );
+  }, [locations, mapReady]);
+
+  if (!MAPBOX_TOKEN) {
+    return (
+      <div className="map-root">
+        <div className="panel panel--notice">
+          <h1>Map unavailable</h1>
+          <p>
+            Set <code>VITE_MAPBOX_TOKEN</code> to a Mapbox <strong>public</strong>{" "}
+            token (<code>pk.*</code>) in <code>.env.local</code>, then restart the
+            dev server.
+          </p>
+        </div>
+      </div>
+    );
   }
 
-  function deleteLocation(id: string) {
-    client.models.Location01.delete({ id });
-  }
+  const mapped = locations.filter(
+    (location) => location.latitude != null && location.longitude != null
+  ).length;
 
   return (
-    <main>
-      <h1>Locations</h1>
-      <button onClick={createLocation}>+ new</button>
-      <ul>
-        {locations.map((location) => (
-          <li key={location.id} onClick={() => deleteLocation(location.id)}>
-            {location.name}
-          </li>
-        ))}
-      </ul>
-    </main>
+    <div className="map-root">
+      <div ref={containerRef} className="map-container" />
+      <div className="panel">
+        <h1>Locations</h1>
+        <p className="panel__count">
+          {mapped} of {locations.length} mapped
+        </p>
+        <button
+          className={adding ? "is-active" : undefined}
+          onClick={() => setAdding((value) => !value)}
+        >
+          {adding ? "Click the map…" : "+ add location"}
+        </button>
+      </div>
+    </div>
   );
 }
 
