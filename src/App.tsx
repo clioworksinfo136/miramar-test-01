@@ -20,39 +20,21 @@ const MIRAMAR_BOUNDS: [[number, number], [number, number]] = [
 ];
 
 const BOUNDARY_SOURCE = "miramar-boundary";
+/** The point the user just clicked, before it is saved. */
+const PICKED_COLOR = "#c2185b";
+const SAVED_COLOR = "#7551c2";
+
 const BOUNDARY_LAYER = "miramar-boundary-line";
+const LOCATION_SOURCE = "location01";
+const LOCATION_LAYER = "location01-points";
 
 type Location = Schema["Location01"]["type"];
 type TypeDetailRow = Schema["TypeDetail"]["type"];
 type CategoryRow = Schema["Category"]["type"];
 
-/** Fields the form collects; lat/lng come from the clicked point. */
-type FormState = {
-  length: string;
-  station: string;
-  diameter: string;
-  width: string;
-  username: string;
-  description: string;
-};
-
-const emptyForm = (): FormState => ({
-  length: "",
-  station: "",
-  diameter: "",
-  width: "",
-  username: "",
-  description: "",
-});
-
 /** A label for a record that has no single name field. */
 function labelOf(location: Location): string {
   return location.station || location.type || `Track ${location.track}`;
-}
-
-/** How a TypeDetail row reads in the dropdown and on a saved record. */
-function typeLabel(row: TypeDetailRow): string {
-  return `${(row.taskNumber ?? "").trim()} ${(row.task ?? "").trim()}`.trim();
 }
 
 /** AWSTime wants HH:MM:SS; <input type="time"> gives HH:MM. */
@@ -61,25 +43,20 @@ function toAwsTime(value: string): string | undefined {
   return value.length === 5 ? `${value}:00` : value;
 }
 
-function optionalNumber(value: string): number | undefined {
-  if (value.trim() === "") return undefined;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
+/** How a TypeDetail row reads in the dropdown and on a saved record. */
+function typeLabel(row: TypeDetailRow): string {
+  return `${(row.taskNumber ?? "").trim()} ${(row.task ?? "").trim()}`.trim();
 }
 
 function App() {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
-  const markersRef = useRef<mapboxgl.Marker[]>([]);
-  const armedRef = useRef(false);
+  const pickedMarkerRef = useRef<mapboxgl.Marker | null>(null);
 
   const [locations, setLocations] = useState<Location[]>([]);
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [mapReady, setMapReady] = useState(false);
-  const [armed, setArmed] = useState(false);
   const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null);
-  const [form, setForm] = useState<FormState>(emptyForm);
-  const [saving, setSaving] = useState(false);
   const [logoMissing, setLogoMissing] = useState(false);
   const [typeDetails, setTypeDetails] = useState<TypeDetailRow[]>([]);
   const [entry, setEntry] = useState({
@@ -89,12 +66,10 @@ function App() {
     category: "",
     typeId: "",
   });
-  const [error, setError] = useState<string | null>(null);
-
-  // Keep the click handler's view of "armed" current without rebuilding the map.
-  useEffect(() => {
-    armedRef.current = armed;
-  }, [armed]);
+  const [notice, setNotice] = useState<
+    { kind: "warn" | "ok"; text: string } | null
+  >(null);
+  const [saving, setSaving] = useState(false);
 
   // Create the map once.
   useEffect(() => {
@@ -130,15 +105,51 @@ function App() {
           },
         });
       }
+      // Location01 rows, placed by their lat/lng.
+      if (!map.getSource(LOCATION_SOURCE)) {
+        map.addSource(LOCATION_SOURCE, {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        });
+        map.addLayer({
+          id: LOCATION_LAYER,
+          type: "circle",
+          source: LOCATION_SOURCE,
+          paint: {
+            "circle-radius": 5,
+            "circle-color": SAVED_COLOR,
+            "circle-stroke-width": 1.5,
+            "circle-stroke-color": "#fff",
+          },
+        });
+
+        map.on("mouseenter", LOCATION_LAYER, () => {
+          map.getCanvas().style.cursor = "pointer";
+        });
+        map.on("mouseleave", LOCATION_LAYER, () => {
+          map.getCanvas().style.cursor = "";
+        });
+        map.on("click", LOCATION_LAYER, (event) => {
+          const feature = event.features?.[0] as
+            | { properties?: Record<string, unknown> }
+            | undefined;
+          if (!feature) return;
+          new mapboxgl.Popup({ offset: 10 })
+            .setLngLat(event.lngLat)
+            .setText(String(feature.properties?.label ?? ""))
+            .addTo(map);
+        });
+      }
+
       setMapReady(true);
     });
 
     map.on("click", (event) => {
-      if (!armedRef.current) return;
+      const onExisting = map
+        .queryRenderedFeatures(event.point, { layers: [LOCATION_LAYER] })
+        .length;
+      if (onExisting) return;
       setPoint({ lat: event.lngLat.lat, lng: event.lngLat.lng });
-      setForm(emptyForm());
-      setError(null);
-      setArmed(false);
     });
 
     // Once the user moves the map, its view is theirs to keep.
@@ -275,69 +286,104 @@ function App() {
     };
   }, []);
 
-  // Mirror records onto the map as markers.
+  // Feed the Location01 layer. Rows without coordinates are left out rather
+  // than drawn at (0, 0) in the Gulf of Guinea.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
 
-    markersRef.current.forEach((marker) => marker.remove());
-    markersRef.current = locations.map((location) =>
-      new mapboxgl.Marker({ color: "#7551c2" })
-        .setLngLat([location.lng, location.lat])
-        .setPopup(
-          new mapboxgl.Popup({ offset: 16 }).setText(
-            location.description
-              ? `${labelOf(location)} — ${location.description}`
-              : labelOf(location)
-          )
+    const source = map.getSource(LOCATION_SOURCE) as
+      | mapboxgl.GeoJSONSource
+      | undefined;
+    if (!source) return;
+
+    source.setData({
+      type: "FeatureCollection",
+      features: locations
+        .filter(
+          (location) =>
+            Number.isFinite(location.lng) && Number.isFinite(location.lat)
         )
-        .addTo(map)
-    );
+        .map((location) => ({
+          type: "Feature" as const,
+          geometry: {
+            type: "Point" as const,
+            coordinates: [location.lng, location.lat],
+          },
+          properties: {
+            label: location.description
+              ? `${labelOf(location)} — ${location.description}`
+              : labelOf(location),
+          },
+        })),
+    });
   }, [locations, mapReady]);
 
-  async function saveLocation(event: React.FormEvent) {
-    event.preventDefault();
+  // Mark the spot the user clicked until it is saved or dismissed.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    pickedMarkerRef.current?.remove();
+    pickedMarkerRef.current = null;
+
     if (!point) return;
 
+    pickedMarkerRef.current = new mapboxgl.Marker({ color: PICKED_COLOR })
+      .setLngLat([point.lng, point.lat])
+      .addTo(map);
+
+    return () => {
+      pickedMarkerRef.current?.remove();
+      pickedMarkerRef.current = null;
+    };
+  }, [point, mapReady]);
+
+
+  async function addLocation() {
+    if (!point) {
+      setNotice({ kind: "warn", text: "Click a point on the map first." });
+      return;
+    }
+
     const track = Number(entry.track);
-    const length = Number(form.length);
     const selectedType = typeDetails.find((row) => row.id === entry.typeId);
-    if (
-      !entry.date ||
-      !entry.category.trim() ||
-      !selectedType ||
-      !Number.isFinite(track) ||
-      !Number.isFinite(length)
-    ) {
-      setError(
-        "Date, Track, Category and Type come from the row at the top of the page; Length is required here."
-      );
+    const missing = [
+      !entry.date && "Date",
+      !Number.isFinite(track) && "Track",
+      !entry.category.trim() && "Category",
+      !selectedType && "Type",
+    ].filter(Boolean) as string[];
+
+    if (missing.length) {
+      setNotice({ kind: "warn", text: `Fill in ${missing.join(", ")} first.` });
       return;
     }
 
     setSaving(true);
-    setError(null);
+    setNotice(null);
     const { errors } = await client.models.Location01.create({
       date: entry.date,
       time: toAwsTime(entry.time),
       track,
-      length,
+      category: entry.category.trim(),
+      type: typeLabel(selectedType!),
+      // The top row has no Length box, so records are saved with 0.
+      length: 0,
       lat: point.lat,
       lng: point.lng,
-      category: entry.category.trim(),
-      type: typeLabel(selectedType),
-      station: form.station || undefined,
-      diameter: optionalNumber(form.diameter),
-      width: optionalNumber(form.width),
-      username: form.username || undefined,
-      description: form.description || undefined,
     });
     setSaving(false);
 
     if (errors?.length) {
-      setError(errors.map((item) => item.message).join("; "));
+      setNotice({ kind: "warn", text: errors.map((e) => e.message).join("; ") });
       return;
     }
+
+    setNotice({
+      kind: "ok",
+      text: `Saved at ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}.`,
+    });
     setPoint(null);
   }
 
@@ -375,10 +421,21 @@ function App() {
       <hr className="page__rule" />
       <nav className="page__actions">
         {["QC", "+New", "Station", "Computer"].map((label) => (
-          <button key={label} type="button" className="is-toolbar">
-            {label}
+          <button
+            key={label}
+            type="button"
+            className="is-toolbar"
+            disabled={label === "+New" && saving}
+            onClick={label === "+New" ? addLocation : undefined}
+          >
+            {label === "+New" && saving ? "Saving…" : label}
           </button>
         ))}
+        {notice && (
+          <p className={`page__notice page__notice--${notice.kind}`}>
+            {notice.text}
+          </p>
+        )}
       </nav>
 
       <div className="page__fields">
@@ -472,8 +529,6 @@ function App() {
           </select>
         </label>
       </div>
-
-      <div className="page__spacer" aria-hidden="true" />
     </>
   );
 
@@ -495,11 +550,6 @@ function App() {
     );
   }
 
-  const field = (key: keyof FormState) => ({
-    value: form[key],
-    onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
-      setForm((current) => ({ ...current, [key]: event.target.value })),
-  });
 
   return (
     <div className="page">
@@ -507,70 +557,6 @@ function App() {
       <div className="map-root">
         <div ref={containerRef} className="map-container" />
 
-        <div className="panel">
-          <h2>Locations</h2>
-          <p className="panel__count">{locations.length} mapped</p>
-          <button
-            className={armed ? "is-active" : undefined}
-            onClick={() => setArmed((value) => !value)}
-            disabled={point !== null}
-          >
-            {armed ? "Click the map…" : "+ add location"}
-          </button>
-        </div>
-
-        {point && (
-          <form className="panel panel--form" onSubmit={saveLocation}>
-          <h2>New location</h2>
-          <p className="panel__count">
-            {point.lat.toFixed(5)}, {point.lng.toFixed(5)}
-          </p>
-          <p className="panel__count">
-            Date, Time, Track, Category and Type come from the top row.
-          </p>
-
-          <label>
-            Length<span aria-hidden>*</span>
-            <input type="number" step="any" required {...field("length")} />
-          </label>
-          <label>
-            Diameter
-            <input type="number" step="any" {...field("diameter")} />
-          </label>
-          <label>
-            Width
-            <input type="number" step="any" {...field("width")} />
-          </label>
-          <label>
-            Station
-            <input {...field("station")} />
-          </label>
-          <label>
-            Username
-            <input {...field("username")} />
-          </label>
-          <label>
-            Description
-            <input {...field("description")} />
-          </label>
-
-          {error && <p className="panel__error">{error}</p>}
-
-          <div className="panel__actions">
-            <button type="submit" disabled={saving}>
-              {saving ? "Saving…" : "Save"}
-            </button>
-            <button
-              type="button"
-              className="is-secondary"
-              onClick={() => setPoint(null)}
-              disabled={saving}
-            >
-              Cancel
-            </button>
-          </div>
-          </form>
-        )}
       </div>
     </div>
   );

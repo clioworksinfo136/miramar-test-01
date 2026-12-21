@@ -63,13 +63,27 @@ button.is-toolbar:hover {
   border-color: #7551c2;
 }
 
+.page__notice {
+  margin: 0;
+  align-self: center;
+  font-size: 0.85rem;
+}
+
+.page__notice--warn {
+  color: #b3261e;
+}
+
+.page__notice--ok {
+  color: #1d6b3f;
+}
+
 .page__fields {
   flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px;
-  padding: 12px 24px 0;
+  padding: 12px 24px 14px;
 }
 
 .field {
@@ -109,12 +123,6 @@ button.is-toolbar:hover {
 
 .field--type select {
   width: 100%;
-}
-
-/* "skip 5 lines" before the map */
-.page__spacer {
-  flex: none;
-  height: calc(5 * 1.5rem);
 }
 
 .map-root {
