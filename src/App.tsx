@@ -133,6 +133,7 @@ function syncLocationSource(map: mapboxgl.Map, items: Location[]) {
           color: colorForCategory(location.category),
           date: location.date ?? "",
           time: location.time ?? "",
+          track: location.track,
           category: location.category ?? "",
           type: location.type ?? "",
         },
@@ -366,6 +367,12 @@ function App() {
       const rows: Array<[string, string]> = [
         ["Date", String(feature.properties.date || "—")],
         ["Time", String(feature.properties.time || "—")],
+        [
+          "Track",
+          feature.properties.track != null && feature.properties.track !== ""
+            ? String(feature.properties.track)
+            : "—",
+        ],
         ["Category", String(feature.properties.category || "—")],
         ["Type", String(feature.properties.type || "—")],
       ];
