@@ -77,6 +77,7 @@ type Location = Schema["Location01"]["type"];
 type TypeDetailRow = Schema["TypeDetail"]["type"];
 type CategoryRow = Schema["Category"]["type"];
 type DateRow = Schema["Date"]["type"];
+type EquipmentRow = Schema["Equipment"]["type"];
 
 /** Great-circle distance between two points, in feet. */
 function distanceFeet(
@@ -190,8 +191,11 @@ function App() {
   const popupRef = useRef<mapboxgl.Popup | null>(null);
   const rulerButtonRef = useRef<HTMLButtonElement | null>(null);
 
-  const [activeTab, setActiveTab] = useState<"map" | "date">("map");
+  const [activeTab, setActiveTab] = useState<"map" | "date" | "equipment">(
+    "map"
+  );
   const [dateRows, setDateRows] = useState<DateRow[]>([]);
+  const [equipmentRows, setEquipmentRows] = useState<EquipmentRow[]>([]);
   const [dateSort, setDateSort] = useState<{
     field: "date" | "hight" | "lowt";
     dir: "desc" | "asc";
@@ -672,6 +676,36 @@ function App() {
       client.models.Date.onCreate().subscribe({ next: () => load() }),
       client.models.Date.onUpdate().subscribe({ next: () => load() }),
       client.models.Date.onDelete().subscribe({ next: () => load() }),
+    ];
+
+    return () => {
+      active = false;
+      subscriptions.forEach((item) => item.unsubscribe());
+    };
+  }, []);
+
+  // Equipment table rows for the Equipment tab.
+  useEffect(() => {
+    let active = true;
+    const load = () =>
+      client.models.Equipment.list({ limit: 1000 }).then(({ data }) => {
+        if (!active || !data) return;
+        const rows = [...data].sort((a, b) =>
+          (a.EquipmentID ?? "").localeCompare(
+            b.EquipmentID ?? "",
+            undefined,
+            { numeric: true }
+          )
+        );
+        setEquipmentRows(rows);
+      });
+
+    load();
+
+    const subscriptions = [
+      client.models.Equipment.onCreate().subscribe({ next: () => load() }),
+      client.models.Equipment.onUpdate().subscribe({ next: () => load() }),
+      client.models.Equipment.onDelete().subscribe({ next: () => load() }),
     ];
 
     return () => {
@@ -1243,6 +1277,17 @@ function App() {
         >
           Date
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "equipment"}
+          className={`page__tab${
+            activeTab === "equipment" ? " is-active" : ""
+          }`}
+          onClick={() => setActiveTab("equipment")}
+        >
+          Equipment
+        </button>
       </div>
     </>
   );
@@ -1540,6 +1585,32 @@ function App() {
                           {deletingDateId === row.id ? "Deleting…" : "Delete"}
                         </button>
                       </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+      {activeTab === "equipment" && (
+        <div className="date-tab" role="tabpanel">
+          {equipmentRows.length === 0 ? (
+            <p className="date-tab__empty">No Equipment records yet.</p>
+          ) : (
+            <div className="date-tab__scroll">
+              <table className="date-tab__table">
+                <thead>
+                  <tr>
+                    <th>EquipmentID</th>
+                    <th>Equipment</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {equipmentRows.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.EquipmentID ?? "—"}</td>
+                      <td>{row.Equipment ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>
