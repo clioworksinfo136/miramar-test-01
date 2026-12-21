@@ -785,6 +785,25 @@ button.is-secondary {
   border-color: #b3261e;
 }
 
+.equipment-add {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.equipment-add input {
+  padding: 5px 8px;
+  border: 1px solid #c9c9c9;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.82rem;
+  color: #213547;
+  background-color: #fff;
+}
+
 .ruler-ctrl-btn {
   display: flex;
   align-items: center;

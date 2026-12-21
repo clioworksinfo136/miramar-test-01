@@ -196,6 +196,10 @@ function App() {
   );
   const [dateRows, setDateRows] = useState<DateRow[]>([]);
   const [equipmentRows, setEquipmentRows] = useState<EquipmentRow[]>([]);
+  const [newEquipmentId, setNewEquipmentId] = useState("");
+  const [newEquipmentName, setNewEquipmentName] = useState("");
+  const [addingEquipment, setAddingEquipment] = useState(false);
+  const [equipmentError, setEquipmentError] = useState<string | null>(null);
   const [dateSort, setDateSort] = useState<{
     field: "date" | "hight" | "lowt";
     dir: "desc" | "asc";
@@ -1124,6 +1128,49 @@ function App() {
     }
   }
 
+  async function handleAddEquipment(event: React.FormEvent) {
+    event.preventDefault();
+    setEquipmentError(null);
+
+    if (!client.models.Equipment) {
+      setEquipmentError("Equipment table is not deployed in amplify_outputs.json yet.");
+      return;
+    }
+
+    const eqId = newEquipmentId.trim();
+    const eqName = newEquipmentName.trim();
+    if (!eqId && !eqName) {
+      setEquipmentError("Enter EquipmentID or Equipment.");
+      return;
+    }
+
+    setAddingEquipment(true);
+    const { data, errors } = await client.models.Equipment.create({
+      EquipmentID: eqId || null,
+      Equipment: eqName || null,
+    });
+    setAddingEquipment(false);
+
+    if (errors?.length) {
+      setEquipmentError(errors.map((e) => e.message).join("; "));
+      return;
+    }
+
+    if (data) {
+      setEquipmentRows((current) =>
+        [...current.filter((item) => item.id !== data.id), data].sort((a, b) =>
+          (a.EquipmentID ?? "").localeCompare(
+            b.EquipmentID ?? "",
+            undefined,
+            { numeric: true }
+          )
+        )
+      );
+    }
+    setNewEquipmentId("");
+    setNewEquipmentName("");
+  }
+
   // Category -> TypeDetail. categoryId is the real link; the plain category
   // string is also accepted so rows loaded before the link existed still show.
   const selectedCategoryId = categories.find(
@@ -1612,6 +1659,32 @@ function App() {
       )}
       {activeTab === "equipment" && (
         <div className="date-tab" role="tabpanel">
+          <form className="equipment-add" onSubmit={handleAddEquipment}>
+            <input
+              type="text"
+              placeholder="EquipmentID"
+              value={newEquipmentId}
+              onChange={(e) => setNewEquipmentId(e.target.value)}
+            />
+            <input
+              type="text"
+              placeholder="Equipment"
+              value={newEquipmentName}
+              onChange={(e) => setNewEquipmentName(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="is-toolbar"
+              disabled={addingEquipment}
+            >
+              {addingEquipment ? "Adding…" : "Add"}
+            </button>
+            {equipmentError && (
+              <span className="page__notice page__notice--warn">
+                {equipmentError}
+              </span>
+            )}
+          </form>
           {equipmentRows.length === 0 ? (
             <p className="date-tab__empty">No Equipment records yet.</p>
           ) : (
