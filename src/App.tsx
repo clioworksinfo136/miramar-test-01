@@ -82,6 +82,27 @@ type DateRow = Schema["Date"]["type"];
 type EquipmentRow = Schema["Equipment"]["type"];
 type TrackRow = Schema["Track"]["type"];
 
+const TRACK_BASE_COLUMNS = [
+  "track",
+  "geometry",
+  "yd2",
+  "unitprice",
+  "totalprice",
+  "quan",
+  "width",
+  "fitting",
+  "valve",
+  "weight",
+  "numpoint",
+] as const;
+
+const TRACK_SYSTEM_KEYS = new Set([
+  "id",
+  "__typename",
+  "createdAt",
+  "updatedAt",
+]);
+
 function sortTrackRows(rows: TrackRow[]): TrackRow[] {
   return [...rows].sort(
     (a, b) =>
@@ -92,23 +113,12 @@ function sortTrackRows(rows: TrackRow[]): TrackRow[] {
 function areTrackRowsEqual(a: TrackRow[], b: TrackRow[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
-    const r1 = a[i];
-    const r2 = b[i];
-    if (
-      r1.id !== r2.id ||
-      r1.track !== r2.track ||
-      r1.geometry !== r2.geometry ||
-      r1.ft2 !== r2.ft2 ||
-      r1.yd2 !== r2.yd2 ||
-      r1.unitprice !== r2.unitprice ||
-      r1.totalprice !== r2.totalprice ||
-      r1.quan !== r2.quan ||
-      r1.width !== r2.width ||
-      r1.value !== r2.value ||
-      r1.numpoint !== r2.numpoint ||
-      r1.updatedAt !== r2.updatedAt
-    ) {
-      return false;
+    const r1 = a[i] as Record<string, unknown>;
+    const r2 = b[i] as Record<string, unknown>;
+    const keys = new Set([...Object.keys(r1), ...Object.keys(r2)]);
+    for (const k of keys) {
+      if (typeof r1[k] === "function" || typeof r2[k] === "function") continue;
+      if (r1[k] !== r2[k]) return false;
     }
   }
   return true;
@@ -788,7 +798,11 @@ function App() {
         const collected: TrackRow[] = [];
         let nextToken: string | null | undefined = undefined;
         do {
-          const res = await trackModel.list({ limit: 1000, nextToken });
+          const res: {
+            data: TrackRow[];
+            nextToken?: string | null;
+            errors?: Array<{ message: string }>;
+          } = await trackModel.list({ limit: 1000, nextToken });
           if (res.errors?.length) return;
           if (res.data?.length) collected.push(...res.data);
           nextToken = res.nextToken;
@@ -1468,10 +1482,8 @@ function App() {
               unitprice: rec.unitprice,
               width: rec.width,
               quan: rec.quan,
-              ft2: rec.ft2,
               yd2: rec.yd2,
               totalprice: rec.totalprice,
-              value: rec.value,
             })
           );
           for (const dup of matches.slice(1)) {
@@ -1486,10 +1498,8 @@ function App() {
               unitprice: rec.unitprice,
               width: rec.width,
               quan: rec.quan,
-              ft2: rec.ft2,
               yd2: rec.yd2,
               totalprice: rec.totalprice,
-              value: rec.value,
             })
           );
         }
@@ -1515,10 +1525,11 @@ function App() {
           unitprice: rec.unitprice,
           width: rec.width,
           quan: rec.quan,
-          ft2: rec.ft2,
           yd2: rec.yd2,
           totalprice: rec.totalprice,
-          value: rec.value,
+          fitting: null,
+          valve: null,
+          weight: null,
           createdAt: nowIso,
           updatedAt: nowIso,
         }))
@@ -2382,38 +2393,54 @@ function App() {
             <p className="date-tab__empty">No Track records yet.</p>
           ) : (
             <div className="date-tab__scroll">
-              <table className="date-tab__table">
-                <thead>
-                  <tr>
-                    <th>track</th>
-                    <th>geometry</th>
-                    <th>ft2</th>
-                    <th>yd2</th>
-                    <th>unitprice</th>
-                    <th>totalprice</th>
-                    <th>quan</th>
-                    <th>width</th>
-                    <th>value</th>
-                    <th>numpoint</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {trackRows.map((row) => (
-                    <tr key={row.id}>
-                      <td>{row.track}</td>
-                      <td>{row.geometry ?? "—"}</td>
-                      <td>{row.ft2 ?? "—"}</td>
-                      <td>{row.yd2 ?? "—"}</td>
-                      <td>{row.unitprice ?? "—"}</td>
-                      <td>{row.totalprice ?? "—"}</td>
-                      <td>{row.quan ?? "—"}</td>
-                      <td>{row.width ?? "—"}</td>
-                      <td>{row.value ?? "—"}</td>
-                      <td>{row.numpoint ?? "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {(() => {
+                const cols: string[] = [...TRACK_BASE_COLUMNS];
+                const seen = new Set<string>(cols);
+                for (const row of trackRows) {
+                  for (const [key, val] of Object.entries(
+                    row as Record<string, unknown>
+                  )) {
+                    if (
+                      !seen.has(key) &&
+                      !TRACK_SYSTEM_KEYS.has(key) &&
+                      typeof val !== "function"
+                    ) {
+                      seen.add(key);
+                      cols.push(key);
+                    }
+                  }
+                }
+                return (
+                  <table className="date-tab__table">
+                    <thead>
+                      <tr>
+                        {cols.map((col) => (
+                          <th key={col}>{col}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {trackRows.map((row) => {
+                        const rec = row as Record<string, unknown>;
+                        return (
+                          <tr key={row.id}>
+                            {cols.map((col) => {
+                              const val = rec[col];
+                              return (
+                                <td key={col}>
+                                  {val == null || val === ""
+                                    ? "—"
+                                    : String(val)}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                );
+              })()}
             </div>
           )}
         </div>
