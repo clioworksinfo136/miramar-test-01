@@ -483,14 +483,15 @@ export function evaluateTrackCompute(
 
     const geometry = normalizeTrackGeometry(rawTrackGeo);
 
-    // Step 0: line >= 2 points; area > 3 points.
+    // Step 0: a line needs 2 points, an area 3 - three corners already
+    // enclose a polygon.
     if (geometry === "line" && rows.length < 2) {
       errors.push(
         `Track ${trackNum} (geometry: line) has ${rows.length} point(s); needs at least 2 points.`
       );
-    } else if (geometry === "area" && rows.length <= 3) {
+    } else if (geometry === "area" && rows.length < 3) {
       errors.push(
-        `Track ${trackNum} (geometry: area) has ${rows.length} point(s); needs more than 3 points.`
+        `Track ${trackNum} (geometry: area) has ${rows.length} point(s); needs at least 3 points.`
       );
     }
 

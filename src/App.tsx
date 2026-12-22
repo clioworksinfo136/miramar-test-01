@@ -4,7 +4,7 @@ import mapboxgl, { type GeoJSONSourceSpecification } from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import type { Schema } from "../amplify/data/resource";
 import { generateClient } from "aws-amplify/data";
-import { uploadData } from "aws-amplify/storage";
+import { list, remove, uploadData } from "aws-amplify/storage";
 import {
   LocationPopup,
   type LocationOptionalUpdates,
@@ -332,6 +332,53 @@ async function listAllLiveGraphqlRows<T>(
   return out;
 }
 
+/** Where Compute keeps the GeoJSON it generates. */
+const GEOJSON_PREFIXES = ["locations/", "geojson/"] as const;
+
+/**
+ * Clears the generated GeoJSON before Compute writes it again, so no file
+ * from an earlier run is left behind to be read as current. Only .json
+ * sitting directly under a prefix goes: a point's photos live a folder
+ * deeper, under locations/<id>/, and are never touched.
+ */
+async function clearGeneratedGeoJson(): Promise<{
+  removed: number;
+  error?: string;
+}> {
+  let removed = 0;
+  let failed = 0;
+
+  for (const prefix of GEOJSON_PREFIXES) {
+    let items: Array<{ path: string }> = [];
+    try {
+      const res = await list({ path: prefix, options: { listAll: true } });
+      items = res.items ?? [];
+    } catch {
+      // A prefix this bucket does not hold, or does not grant, is not an
+      // error: there is nothing of ours there to clear.
+      continue;
+    }
+
+    const doomed = items.filter((item) => {
+      const rest = item.path.slice(prefix.length);
+      return rest.endsWith(".json") && !rest.includes("/");
+    });
+
+    const results = await Promise.allSettled(
+      doomed.map((item) => remove({ path: item.path }))
+    );
+    for (const result of results) {
+      if (result.status === "fulfilled") removed += 1;
+      else failed += 1;
+    }
+  }
+
+  return {
+    removed,
+    error: failed ? `${failed} file(s) could not be deleted` : undefined,
+  };
+}
+
 /** What a Date record can carry, used to tell the fullest duplicate apart. */
 const DATE_VALUE_FIELDS = [
   "weather",
@@ -639,6 +686,10 @@ function App() {
     }>;
   }>({ open: false, status: "running", steps: [] });
   const [dateCleanup, setDateCleanup] = useState<{
+    state: "running" | "done" | "error";
+    text: string;
+  } | null>(null);
+  const [fileCleanup, setFileCleanup] = useState<{
     state: "running" | "done" | "error";
     text: string;
   } | null>(null);
@@ -2274,6 +2325,23 @@ function App() {
               }
       );
 
+      // Still step 0: clear the GeoJSON this run is about to replace.
+      setFileCleanup({
+        state: "running",
+        text: "Step 0: Deleting the GeoJSON files from the last run…",
+      });
+      const files = await clearGeneratedGeoJson();
+      setFileCleanup(
+        files.error
+          ? { state: "error", text: `Step 0: GeoJSON files - ${files.error}.` }
+          : {
+              state: "done",
+              text: files.removed
+                ? `Step 0: Deleted ${files.removed} GeoJSON file(s) from the last run.`
+                : "Step 0: No GeoJSON files left from an earlier run.",
+            }
+      );
+
       const liveCall = await invokeComputeTracksLive();
       if (liveCall.unsupported) {
         usedFallback = true;
@@ -2560,6 +2628,23 @@ function App() {
                             : "⟳"}
                       </span>
                       <span>{dateCleanup.text}</span>
+                    </li>
+                  )}
+                  {fileCleanup && (
+                    <li
+                      className={`compute-window__step compute-window__step--${fileCleanup.state}`}
+                    >
+                      <span
+                        className="compute-window__icon"
+                        aria-hidden="true"
+                      >
+                        {fileCleanup.state === "done"
+                          ? "✓"
+                          : fileCleanup.state === "error"
+                            ? "✗"
+                            : "⟳"}
+                      </span>
+                      <span>{fileCleanup.text}</span>
                     </li>
                   )}
                   {computeWindow.steps.map((step, index) => (
