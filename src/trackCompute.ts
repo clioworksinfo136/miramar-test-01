@@ -563,8 +563,14 @@ export function evaluateTrackCompute(
       ft2 = 0;
       yd2 = 0;
     } else if (geometry === "line") {
-      quan = round2(totalLengthFt * avgWidth);
-      ft2 = quan;
+      // A line item is billed by the run, not by the strip it covers: every
+      // line entry in the catalogue is priced per linear foot (FT / LF), so
+      // the quantity is the chain length. ft2 and yd2 still report the area
+      // that length times the average width covers, for reference only, and
+      // no longer decide the price - a track whose points carry no width is
+      // priced on its length rather than silently costing nothing.
+      quan = round2(totalLengthFt);
+      ft2 = round2(totalLengthFt * avgWidth);
       yd2 = round2(ft2 / 9);
     } else {
       const rawFt2 = polygonAreaFt2(rows);
