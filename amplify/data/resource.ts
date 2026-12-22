@@ -93,13 +93,14 @@ const schema = a.schema({
     .model({
       track: a.integer().required(),
       geometry: a.string().default("line"),
-      ft2: a.float(),
       yd2: a.float(),
       unitprice: a.float(),
       totalprice: a.float(),
       quan: a.float(),
       width: a.float(),
-      value: a.float(),
+      fitting:a.integer(),
+      valve:a.integer(),
+      weight: a.float(),
       numpoint: a.integer(),
     })
     .authorization((allow) => [allow.publicApiKey()]),
