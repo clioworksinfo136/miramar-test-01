@@ -25,6 +25,7 @@ export interface ComputeTypeDetailInput {
   shape?: string | null;
   geometry?: string | null;
   unitPrice?: number | null;
+  unitWeight?: number | null;
 }
 
 export type TrackGeometryKind = "point" | "line" | "area";
@@ -40,6 +41,11 @@ export interface ComputedTrackRecord {
   yd2: number;
   totalprice: number | null;
   value: number | null;
+  /** Points of that category on a pipe track; null when the track is not pipe. */
+  fitting: number | null;
+  valve: number | null;
+  /** Each fitting type's unitWeight times how many of it the track carries. */
+  weight: number | null;
 }
 
 export interface GeoJsonFeatureCollection {
@@ -162,6 +168,16 @@ function tdCategory(td: ComputeTypeDetailInput): string {
 
 function tdUnitPrice(td: ComputeTypeDetailInput): number | null {
   return readNumberProp(td, "unitPrice", "unitprice", "unit-price", "unit_price");
+}
+
+function tdUnitWeight(td: ComputeTypeDetailInput): number | null {
+  return readNumberProp(
+    td,
+    "unitWeight",
+    "unitweight",
+    "unit-weight",
+    "unit_weight"
+  );
 }
 
 function typeLabel(td: ComputeTypeDetailInput): string {
@@ -484,7 +500,8 @@ export function evaluateTrackCompute(
     const geometry = normalizeTrackGeometry(rawTrackGeo);
 
     // Step 0: a line needs 2 points, an area 3 - three corners already
-    // enclose a polygon.
+    // enclose a polygon. Every point on the track counts, fittings and
+    // valves included: they sit on the run and are surveyed along it.
     if (geometry === "line" && rows.length < 2) {
       errors.push(
         `Track ${trackNum} (geometry: line) has ${rows.length} point(s); needs at least 2 points.`
@@ -554,6 +571,54 @@ export function evaluateTrackCompute(
 
     const unitprice = firstTypeDetail ? tdUnitPrice(firstTypeDetail) : null;
 
+    // Step 2: what a pipe track carries. Fittings and valves sit on a
+    // pipeline, so only a pipe track counts them; any other track leaves the
+    // three columns empty rather than claiming a measured zero. The weight is
+    // taken a type at a time - each fitting type's unitWeight times how many
+    // of that type the track holds - so one bend size never stands in for
+    // another.
+    const isPipeTrack =
+      firstTypeDetail != null && cleanText(tdCategory(firstTypeDetail)) === "pipe";
+
+    let fitting: number | null = null;
+    let valve: number | null = null;
+    let weight: number | null = null;
+
+    if (isPipeTrack) {
+      const rowCategory = (r: ComputeLocationInput) =>
+        cleanText(readStringProp(r, "category"));
+      const fittingRows = rows.filter((r) => rowCategory(r) === "fitting");
+
+      fitting = fittingRows.length;
+      valve = rows.filter((r) => rowCategory(r) === "valve").length;
+
+      const byType = new Map<
+        string,
+        { unitWeight: number | null; count: number }
+      >();
+      for (const row of fittingRows) {
+        const rowTd = findLinkedTypeDetail(row, typeDetails);
+        const key = rowTd
+          ? rowTd.id
+          : `unmatched:${cleanText(readStringProp(row, "type"))}`;
+        const seen = byType.get(key);
+        if (seen) seen.count += 1;
+        else
+          byType.set(key, {
+            unitWeight: rowTd ? tdUnitWeight(rowTd) : null,
+            count: 1,
+          });
+      }
+
+      let total = 0;
+      for (const entry of byType.values()) {
+        // A type with no unitWeight on file adds nothing, rather than
+        // guessing a figure for it.
+        if (entry.unitWeight != null) total += entry.unitWeight * entry.count;
+      }
+      weight = round2(total);
+    }
+
     // Step 3: Track quantities.
     let ft2 = 0;
     let yd2 = 0;
@@ -594,6 +659,9 @@ export function evaluateTrackCompute(
       yd2,
       totalprice,
       value: totalprice,
+      fitting,
+      valve,
+      weight,
     });
 
     // Step 4: GeoJSON generation.

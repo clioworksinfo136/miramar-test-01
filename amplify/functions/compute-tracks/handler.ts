@@ -137,7 +137,7 @@ export const handler = async () => {
             TableName: trackTable,
             Key: { id: primary.id },
             UpdateExpression:
-              "SET #geo = :geo, #np = :np, #up = :up, #w = :w, #q = :q, #yd2 = :yd2, #tp = :tp, #upd = :upd",
+              "SET #geo = :geo, #np = :np, #up = :up, #w = :w, #q = :q, #yd2 = :yd2, #tp = :tp, #fit = :fit, #val = :val, #wt = :wt, #upd = :upd",
             ExpressionAttributeNames: {
               "#geo": "geometry",
               "#np": "numpoint",
@@ -146,6 +146,9 @@ export const handler = async () => {
               "#q": "quan",
               "#yd2": "yd2",
               "#tp": "totalprice",
+              "#fit": "fitting",
+              "#val": "valve",
+              "#wt": "weight",
               "#upd": "updatedAt",
             },
             ExpressionAttributeValues: {
@@ -156,6 +159,9 @@ export const handler = async () => {
               ":q": rec.quan,
               ":yd2": rec.yd2,
               ":tp": rec.totalprice,
+              ":fit": rec.fitting,
+              ":val": rec.valve,
+              ":wt": rec.weight,
               ":upd": now,
             },
           })
@@ -187,6 +193,9 @@ export const handler = async () => {
               quan: rec.quan,
               yd2: rec.yd2,
               totalprice: rec.totalprice,
+              fitting: rec.fitting,
+              valve: rec.valve,
+              weight: rec.weight,
               createdAt: now,
               updatedAt: now,
             },

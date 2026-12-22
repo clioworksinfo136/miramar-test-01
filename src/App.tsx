@@ -332,6 +332,44 @@ async function listAllLiveGraphqlRows<T>(
   return out;
 }
 
+/**
+ * The nominal size a type's own text names: 24 from "24 inch Ductile Iron
+ * Pipe", 30 from "30in 90 Bend". Anchored on the unit, so a class, a bid
+ * number or the task code is never read as a size.
+ */
+function inchesFromTypeText(text?: string | null): number | null {
+  const match = /(\d+(?:\.\d+)?)\s*(?:inches|inch|in\b|")/i.exec(text ?? "");
+  if (!match) return null;
+  const value = Number(match[1]);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/** Whether a catalogue row, or the chosen category, is pipe. */
+function isPipeRow(row?: TypeDetailRow | null, category?: string): boolean {
+  return (
+    (category ?? "").trim().toLowerCase() === "pipe" ||
+    (row?.category ?? "").trim().toLowerCase() === "pipe"
+  );
+}
+
+/** What step 2 wrote to a Track row, in one line. */
+function describeComputedTrack(rec: ComputedTrackRecord): string {
+  const money = (value: number | null) =>
+    value == null
+      ? "—"
+      : `$${value.toLocaleString("en-US", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`;
+  const unit =
+    rec.geometry === "point" ? "points" : rec.geometry === "line" ? "ft" : "yd²";
+  const carried =
+    rec.fitting == null
+      ? ""
+      : `, fitting ${rec.fitting}, valve ${rec.valve}, weight ${rec.weight}`;
+  return `Track ${rec.track} — ${rec.geometry}, ${rec.numpoint} point(s), width ${rec.width}, quan ${rec.quan} ${unit}, unit ${money(rec.unitprice)}, total ${money(rec.totalprice)}${carried}`;
+}
+
 /** Where Compute keeps the GeoJSON it generates. */
 const GEOJSON_PREFIXES = ["locations/", "geojson/"] as const;
 
@@ -683,6 +721,7 @@ function App() {
     steps: Array<{
       state: "pending" | "running" | "done" | "error";
       text: string;
+      details?: string[];
     }>;
   }>({ open: false, status: "running", steps: [] });
   const [dateCleanup, setDateCleanup] = useState<{
@@ -704,6 +743,7 @@ function App() {
     time: string | undefined;
     category: string;
     width: number | null;
+    diameter: number | null;
   } | null>(null);
 
   // Create the map once.
@@ -1552,6 +1592,7 @@ function App() {
     lat: number;
     lng: number;
     width: number | null;
+    diameter: number | null;
   }) {
     setSaving(true);
     setNotice(null);
@@ -1562,6 +1603,7 @@ function App() {
       category: payload.category,
       type: payload.chosenType,
       width: payload.width,
+      diameter: payload.diameter,
       // Replaced below by the distance from the previous point in the track.
       length: 0,
       lat: payload.lat,
@@ -1610,14 +1652,23 @@ function App() {
       return;
     }
 
+    const chosenType = typeLabel(selectedType!);
+
+    // A pipe names its own size, so the type's text fills in the diameter,
+    // and the width when the box was left empty. A width typed by hand is
+    // kept: a trench need not be as wide as the pipe is round.
+    const diameter = isPipeRow(selectedType, entry.category)
+      ? inchesFromTypeText(chosenType)
+      : null;
+
     // A line track is measured as a strip, so its area columns are the run
     // length times this width; without one they compute as zero.
     const typeGeometry = geometryOfType(selectedType);
     const rawWidth = entry.width.trim();
-    const parsedWidth = rawWidth === "" ? null : Number(rawWidth);
+    const parsedWidth = rawWidth === "" ? diameter : Number(rawWidth);
 
     if (typeGeometry === "line") {
-      if (rawWidth === "") {
+      if (parsedWidth == null) {
         setNotice({
           kind: "warn",
           text: "Fill in Width first: a line type needs one.",
@@ -1636,7 +1687,6 @@ function App() {
       return;
     }
 
-    const chosenType = typeLabel(selectedType!);
     const exemptCategories = new Set(["fitting", "valve"]);
     const exemptCategoryIds = new Set(
       categories
@@ -1676,6 +1726,7 @@ function App() {
       lat: point.lat,
       lng: point.lng,
       width: parsedWidth,
+      diameter,
     };
 
     if (!client.models.Date) {
@@ -1863,6 +1914,9 @@ function App() {
           totalprice: rec.totalprice,
           ft2: rec.ft2,
           value: rec.value,
+          fitting: rec.fitting,
+          valve: rec.valve,
+          weight: rec.weight,
         };
         const input: Record<string, unknown> = id ? { id } : {};
         for (const [k, v] of Object.entries(candidate)) {
@@ -1957,6 +2011,9 @@ function App() {
               quan: rec.quan,
               yd2: rec.yd2,
               totalprice: rec.totalprice,
+              fitting: rec.fitting,
+              valve: rec.valve,
+              weight: rec.weight,
             })
           );
           for (const dup of matches.slice(1)) {
@@ -1973,6 +2030,9 @@ function App() {
               quan: rec.quan,
               yd2: rec.yd2,
               totalprice: rec.totalprice,
+              fitting: rec.fitting,
+              valve: rec.valve,
+              weight: rec.weight,
             })
           );
         }
@@ -2240,6 +2300,7 @@ function App() {
         {
           state: "done",
           text: `Step 2: Updated ${plan.computedTracks.length} Track row(s).`,
+          details: plan.computedTracks.map(describeComputedTrack),
         },
         {
           state: "done",
@@ -2271,6 +2332,7 @@ function App() {
         {
           state: "done",
           text: `Step 2: Updated ${plan.computedTracks.length} Track row(s).`,
+          details: plan.computedTracks.map(describeComputedTrack),
         },
         {
           state: "done",
@@ -2482,6 +2544,7 @@ function App() {
           {
             state: "done",
             text: `Step 2–3: Computed ${tracksDone} Track row(s) (${ms} ms).`,
+            details: verifiedPlan.computedTracks.map(describeComputedTrack),
           },
           {
             state: "done",
@@ -2664,7 +2727,16 @@ function App() {
                               ? "⟳"
                               : "•"}
                       </span>
-                      <span>{step.text}</span>
+                      <div className="compute-window__body">
+                        <span>{step.text}</span>
+                        {step.details?.length ? (
+                          <ul className="compute-window__details">
+                            {step.details.map((line) => (
+                              <li key={line}>{line}</li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -2747,12 +2819,20 @@ function App() {
             Type
             <select
               value={entry.typeId}
-              onChange={(event) =>
+              onChange={(event) => {
+                const nextId = event.target.value;
+                const picked = typeDetails.find((row) => row.id === nextId);
+                const inches = isPipeRow(picked, entry.category)
+                  ? inchesFromTypeText(picked ? typeLabel(picked) : "")
+                  : null;
                 setEntry((current) => ({
                   ...current,
-                  typeId: event.target.value,
-                }))
-              }
+                  typeId: nextId,
+                  // Let the pipe's own size stand in the box, where it can
+                  // still be typed over.
+                  width: inches != null ? String(inches) : current.width,
+                }));
+              }}
             >
               <option value="">
                 {!typeDetails.length
