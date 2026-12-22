@@ -72,12 +72,111 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function norm(value?: string | null): string {
-  return (value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+function cleanText(value?: string | null): string {
+  return (value ?? "")
+    .replace(/[\u2010-\u2015\u2212]/g, "-")
+    .replace(/[\u00A0\s]+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function stripLeadingHash(value?: string | null): string {
+  return cleanText(value).replace(/^#+\s*/, "");
+}
+
+function readStringProp(
+  obj: unknown,
+  ...candidates: string[]
+): string | undefined {
+  if (!obj || typeof obj !== "object") return undefined;
+  const rec = obj as Record<string, unknown>;
+  for (const key of candidates) {
+    const direct = rec[key];
+    if (typeof direct === "string" && direct.trim()) {
+      return direct.trim();
+    }
+  }
+  const lowerSet = new Set(candidates.map((c) => c.toLowerCase()));
+  for (const [k, v] of Object.entries(rec)) {
+    if (lowerSet.has(k.toLowerCase()) && typeof v === "string" && v.trim()) {
+      return v.trim();
+    }
+  }
+  return undefined;
+}
+
+function readNumberProp(
+  obj: unknown,
+  ...candidates: string[]
+): number | null {
+  if (!obj || typeof obj !== "object") return null;
+  const rec = obj as Record<string, unknown>;
+  for (const key of candidates) {
+    const val = rec[key];
+    if (val != null && val !== "" && Number.isFinite(Number(val))) {
+      return Number(val);
+    }
+  }
+  const lowerSet = new Set(candidates.map((c) => c.toLowerCase()));
+  for (const [k, v] of Object.entries(rec)) {
+    if (
+      lowerSet.has(k.toLowerCase()) &&
+      v != null &&
+      v !== "" &&
+      Number.isFinite(Number(v))
+    ) {
+      return Number(v);
+    }
+  }
+  return null;
+}
+
+export function extractRawGeometry(
+  record?: Record<string, unknown> | ComputeTypeDetailInput | ComputeLocationInput | null
+): string | undefined {
+  const geo = readStringProp(record, "geometry");
+  const shape = readStringProp(record, "shape");
+  if (geo && shape) {
+    // If one column explicitly specifies non-default geometry (area / point)
+    // while the other was left at "line", honor the explicit non-line geometry;
+    // otherwise prefer `geometry` over `shape`.
+    const gNorm = normalizeTrackGeometry(geo);
+    const sNorm = normalizeTrackGeometry(shape);
+    if (gNorm === "line" && sNorm !== "line") return shape;
+    return geo;
+  }
+  return geo ?? shape;
+}
+
+function tdTaskNumber(td: ComputeTypeDetailInput): string {
+  return readStringProp(td, "taskNumber", "task#", "task_number") ?? "";
+}
+
+function tdTaskName(td: ComputeTypeDetailInput): string {
+  return readStringProp(td, "task", "name") ?? "";
+}
+
+function tdCategory(td: ComputeTypeDetailInput): string {
+  return readStringProp(td, "category") ?? "";
+}
+
+function tdUnitPrice(td: ComputeTypeDetailInput): number | null {
+  return readNumberProp(td, "unitPrice", "unitprice", "unit-price", "unit_price");
 }
 
 function typeLabel(td: ComputeTypeDetailInput): string {
-  return `${(td.taskNumber ?? "").trim()} ${(td.task ?? "").trim()}`.trim();
+  return `${tdTaskNumber(td)} ${tdTaskName(td)}`.trim();
+}
+
+function canonicalTypeLabel(td: ComputeTypeDetailInput): string {
+  const num = tdTaskNumber(td);
+  const task = tdTaskName(td);
+  if (!num) return task;
+  if (!task) return num;
+  if (stripLeadingHash(task).startsWith(stripLeadingHash(num))) {
+    return task;
+  }
+  return `${num} ${task}`.trim();
 }
 
 function padTime(time?: string | null): string {
@@ -95,9 +194,29 @@ export function sortChainKey(row: ComputeLocationInput): string {
 }
 
 export function normalizeTrackGeometry(raw?: string | null): TrackGeometryKind {
-  const v = norm(raw);
-  if (v === "point" || v === "points" || v === "pt") return "point";
-  if (v === "area" || v === "polygon" || v === "poly") return "area";
+  const v = cleanText(raw);
+  if (!v) return "line";
+  if (
+    v === "point" ||
+    v === "points" ||
+    v === "pt" ||
+    v === "pts" ||
+    v === "node" ||
+    /^point\b/.test(v)
+  ) {
+    return "point";
+  }
+  if (
+    v === "area" ||
+    v === "areas" ||
+    v === "polygon" ||
+    v === "polygons" ||
+    v === "poly" ||
+    v === "surface" ||
+    /^area\b|^polygon\b|^poly\b/.test(v)
+  ) {
+    return "area";
+  }
   return "line";
 }
 
@@ -142,36 +261,153 @@ export function polygonAreaFt2(
   return Math.abs(area2) / 2;
 }
 
-function findLinkedTypeDetail(
+function extractLeadingTaskCode(
+  raw?: string | null
+): { code: string; rest: string } | null {
+  const cleaned = cleanText(raw);
+  if (!cleaned) return null;
+  const match = cleaned.match(
+    /^(#+\s*[a-z0-9][a-z0-9.-]*|\d+[-.]\d+[a-z0-9.-]*)(?:\s+(.*))?$/i
+  );
+  if (!match) return null;
+  const code = match[1].replace(/^#+\s*/, "").trim();
+  if (!code || !/\d/.test(code)) return null;
+  const rest = (match[2] ?? "").trim();
+  return { code, rest };
+}
+
+function wordOverlapScore(a: string, b: string): number {
+  if (!a || !b) return 0;
+  if (a === b) return 10;
+  const wordsA = a.split(/\s+/).filter(Boolean);
+  const wordsB = new Set(b.split(/\s+/).filter(Boolean));
+  let score = 0;
+  for (const w of wordsA) {
+    if (wordsB.has(w)) {
+      score += 2;
+    } else if (
+      w.length >= 4 &&
+      [...wordsB].some(
+        (bw) => bw.length >= 4 && bw.slice(0, 4) === w.slice(0, 4)
+      )
+    ) {
+      score += 1;
+    }
+  }
+  return score;
+}
+
+function pickBestTypeDetail(
+  candidates: ComputeTypeDetailInput[],
+  targetCat: string,
+  targetRest = ""
+): ComputeTypeDetailInput | undefined {
+  if (candidates.length === 0) return undefined;
+  if (candidates.length === 1) return candidates[0];
+
+  let best = candidates[0];
+  let bestScore = -Infinity;
+  for (const td of candidates) {
+    let score = 0;
+    const rawGeo = extractRawGeometry(td);
+    if (rawGeo) {
+      score += 100;
+      if (normalizeTrackGeometry(rawGeo) !== "line") score += 10;
+    }
+    if (targetCat && cleanText(tdCategory(td)) === targetCat) {
+      score += 50;
+    }
+    if (targetRest) {
+      score += wordOverlapScore(stripLeadingHash(tdTaskName(td)), targetRest);
+    }
+    if (tdUnitPrice(td) !== null) {
+      score += 5;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = td;
+    }
+  }
+  return best;
+}
+
+export function findLinkedTypeDetail(
   loc: ComputeLocationInput,
   typeDetails: ComputeTypeDetailInput[]
 ): ComputeTypeDetailInput | undefined {
-  const targetType = norm(loc.type);
-  if (!targetType) return undefined;
-  const targetCat = norm(loc.category);
+  const rawLocType = readStringProp(loc, "type");
+  const targetClean = cleanText(rawLocType);
+  if (!targetClean) return undefined;
 
-  // 1. Exact label ("taskNumber task") match, preferring matching category.
-  const labelMatches = typeDetails.filter(
-    (td) => norm(typeLabel(td)) === targetType
+  const targetNoHash = stripLeadingHash(rawLocType);
+  const targetCat = cleanText(readStringProp(loc, "category"));
+  const parsedCode = extractLeadingTaskCode(rawLocType);
+
+  // 1. Exact normalized label ("taskNumber task") match.
+  const exactMatches = typeDetails.filter(
+    (td) =>
+      cleanText(typeLabel(td)) === targetClean ||
+      cleanText(canonicalTypeLabel(td)) === targetClean
   );
-  if (labelMatches.length > 0) {
-    return (
-      labelMatches.find((td) => targetCat && norm(td.category) === targetCat) ??
-      labelMatches[0]
+  if (exactMatches.length > 0) {
+    return pickBestTypeDetail(exactMatches, targetCat, parsedCode?.rest);
+  }
+
+  // 2. Hash-insensitive label match (e.g. "#0-17 Stablized Subgrade" <-> "0-17 Stablized Subgrade").
+  const hashInsensitiveMatches = typeDetails.filter(
+    (td) =>
+      stripLeadingHash(typeLabel(td)) === targetNoHash ||
+      stripLeadingHash(canonicalTypeLabel(td)) === targetNoHash
+  );
+  if (hashInsensitiveMatches.length > 0) {
+    return pickBestTypeDetail(
+      hashInsensitiveMatches,
+      targetCat,
+      parsedCode?.rest
     );
   }
 
-  // 2. Fallback to task name, taskNumber, or id.
-  return (
-    typeDetails.find(
-      (td) =>
-        norm(td.task) === targetType &&
-        (!targetCat || norm(td.category) === targetCat)
-    ) ??
-    typeDetails.find((td) => norm(td.task) === targetType) ??
-    typeDetails.find((td) => norm(td.taskNumber) === targetType) ??
-    typeDetails.find((td) => td.id === (loc.type ?? "").trim())
+  // 3. Task name match (full or remainder after leading task code).
+  const taskMatches = typeDetails.filter((td) => {
+    const tName = stripLeadingHash(tdTaskName(td));
+    if (!tName) return false;
+    if (tName === targetNoHash) return true;
+    if (
+      parsedCode?.rest &&
+      tName === parsedCode.rest &&
+      (!tdTaskNumber(td) || stripLeadingHash(tdTaskNumber(td)) === parsedCode.code)
+    ) {
+      return true;
+    }
+    return false;
+  });
+  if (taskMatches.length > 0) {
+    return pickBestTypeDetail(taskMatches, targetCat, parsedCode?.rest);
+  }
+
+  // 4. Leading task code match (e.g. "#0-17" / "0-17").
+  if (parsedCode) {
+    const codeMatches = typeDetails.filter((td) => {
+      const tdCode = stripLeadingHash(tdTaskNumber(td));
+      if (tdCode && tdCode === parsedCode.code) return true;
+      if (!tdCode) {
+        const embedded = extractLeadingTaskCode(tdTaskName(td));
+        if (embedded && embedded.code === parsedCode.code) return true;
+      }
+      return false;
+    });
+    if (codeMatches.length > 0) {
+      return pickBestTypeDetail(codeMatches, targetCat, parsedCode.rest);
+    }
+  }
+
+  // 5. Fallback to taskNumber or id.
+  const fallbackMatches = typeDetails.filter(
+    (td) =>
+      stripLeadingHash(tdTaskNumber(td)) === targetNoHash ||
+      td.id === (rawLocType ?? "").trim()
   );
+  return pickBestTypeDetail(fallbackMatches, targetCat);
 }
 
 export function evaluateTrackCompute(
@@ -217,15 +453,35 @@ export function evaluateTrackCompute(
 
   const errors: string[] = [];
 
+  const exemptCategories = new Set(["fitting", "valve"]);
+
   for (const trackNum of sortedTrackNums) {
     const rows = [...(byTrack.get(trackNum) ?? [])].sort((a, b) =>
       sortChainKey(a).localeCompare(sortChainKey(b))
     );
-    const first = rows[0];
-    const firstTd = first ? findLinkedTypeDetail(first, typeDetails) : undefined;
-    const geometry = normalizeTrackGeometry(
-      firstTd?.geometry ?? firstTd?.shape
+
+    const nonExemptRows = rows.filter(
+      (r) => !exemptCategories.has(cleanText(readStringProp(r, "category")))
     );
+    const primaryPool = nonExemptRows.length > 0 ? nonExemptRows : rows;
+
+    let firstTd: ComputeTypeDetailInput | undefined;
+    let rawTrackGeo: string | undefined;
+
+    for (const r of primaryPool) {
+      const td = findLinkedTypeDetail(r, typeDetails);
+      if (td && !firstTd) {
+        firstTd = td;
+      }
+      const candidateGeo = extractRawGeometry(td) ?? extractRawGeometry(r);
+      if (candidateGeo) {
+        if (td) firstTd = td;
+        rawTrackGeo = candidateGeo;
+        break;
+      }
+    }
+
+    const geometry = normalizeTrackGeometry(rawTrackGeo);
 
     // Step 0: line >= 2 points; area > 3 points.
     if (geometry === "line" && rows.length < 2) {
@@ -295,11 +551,7 @@ export function evaluateTrackCompute(
         ? round2(widths.reduce((s, w) => s + w, 0) / widths.length)
         : 0;
 
-    const rawUnitPrice =
-      firstTypeDetail?.unitPrice == null
-        ? NaN
-        : Number(firstTypeDetail.unitPrice);
-    const unitprice = Number.isFinite(rawUnitPrice) ? rawUnitPrice : null;
+    const unitprice = firstTypeDetail ? tdUnitPrice(firstTypeDetail) : null;
 
     // Step 3: Track quantities.
     let ft2 = 0;
@@ -340,10 +592,8 @@ export function evaluateTrackCompute(
     // Step 4: GeoJSON generation.
     for (const row of rows) {
       const rowTd = findLinkedTypeDetail(row, typeDetails);
-      const rowGeo =
-        rowTd?.geometry || rowTd?.shape
-          ? normalizeTrackGeometry(rowTd.geometry ?? rowTd.shape)
-          : geometry;
+      const rawRowGeo = extractRawGeometry(rowTd) ?? extractRawGeometry(row);
+      const rowGeo = rawRowGeo ? normalizeTrackGeometry(rawRowGeo) : geometry;
       if (rowGeo === "point") {
         pointGeoJson.features.push({
           type: "Feature",

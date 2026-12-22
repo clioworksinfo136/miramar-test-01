@@ -10,7 +10,11 @@ import {
   type LocationOptionalUpdates,
 } from "./LocationPopup";
 import { DateFormModal, type DateRecordInput } from "./DateFormModal";
-import { evaluateTrackCompute } from "./trackCompute";
+import {
+  type ComputedTrackRecord,
+  type TrackComputePlan,
+  evaluateTrackCompute,
+} from "./trackCompute";
 import miramarBoundary from "./miramar-boundary.json";
 import "./App.css";
 
@@ -122,6 +126,168 @@ function areTrackRowsEqual(a: TrackRow[], b: TrackRow[]): boolean {
     }
   }
   return true;
+}
+
+type GraphqlResultPayload = {
+  data?: Record<string, unknown> | null;
+  errors?: Array<{ message: string }>;
+};
+
+type RawGraphqlCallable = {
+  graphql?: (opts: {
+    query: string;
+    variables?: Record<string, unknown>;
+  }) => Promise<GraphqlResultPayload>;
+};
+
+type IntrospectedTypeRef = {
+  kind?: string;
+  name?: string | null;
+  ofType?: IntrospectedTypeRef | null;
+};
+
+const liveScalarFieldsCache = new Map<
+  string,
+  { fields: string[]; fetchedAt: number }
+>();
+
+async function runRawGraphql(
+  query: string,
+  variables?: Record<string, unknown>
+): Promise<GraphqlResultPayload> {
+  const gqlFn = (client as unknown as RawGraphqlCallable).graphql;
+  if (typeof gqlFn !== "function") {
+    return { errors: [{ message: "GraphQL client unavailable" }] };
+  }
+  try {
+    return await gqlFn.call(client, { query, variables });
+  } catch (err) {
+    if (
+      err &&
+      typeof err === "object" &&
+      "errors" in err &&
+      Array.isArray((err as GraphqlResultPayload).errors)
+    ) {
+      return err as GraphqlResultPayload;
+    }
+    return {
+      errors: [
+        { message: err instanceof Error ? err.message : "GraphQL failure" },
+      ],
+    };
+  }
+}
+
+function isScalarOrEnumField(typeRef?: IntrospectedTypeRef | null): boolean {
+  let cur = typeRef;
+  while (cur) {
+    if (cur.kind === "SCALAR" || cur.kind === "ENUM") return true;
+    if (
+      cur.kind === "OBJECT" ||
+      cur.kind === "INTERFACE" ||
+      cur.kind === "UNION" ||
+      cur.kind === "LIST"
+    ) {
+      return false;
+    }
+    cur = cur.ofType ?? null;
+  }
+  return false;
+}
+
+/**
+ * Queries AppSync schema introspection so `TypeDetail` (`geometry`, `shape`, etc.)
+ * and `Track` fields are always fetched accurately even when local `amplify_outputs.json`
+ * has not been regenerated yet.
+ */
+async function getLiveScalarFields(typeName: string): Promise<string[] | null> {
+  const cached = liveScalarFieldsCache.get(typeName);
+  if (cached && Date.now() - cached.fetchedAt < 30_000) {
+    return cached.fields;
+  }
+
+  const res = await runRawGraphql(
+    `query IntrospectModelFields($name: String!) {
+      __type(name: $name) {
+        fields {
+          name
+          type {
+            kind
+            name
+            ofType {
+              kind
+              name
+              ofType {
+                kind
+                name
+              }
+            }
+          }
+        }
+      }
+    }`,
+    { name: typeName }
+  );
+
+  if (res.errors?.length || !res.data?.__type) {
+    return null;
+  }
+
+  const typeInfo = res.data.__type as {
+    fields?: Array<{ name: string; type?: IntrospectedTypeRef | null }>;
+  };
+  const fields = (typeInfo.fields ?? [])
+    .filter((f) => isScalarOrEnumField(f.type))
+    .map((f) => f.name);
+
+  if (fields.length === 0) return null;
+  liveScalarFieldsCache.set(typeName, { fields, fetchedAt: Date.now() });
+  return fields;
+}
+
+async function listAllLiveGraphqlRows<T>(
+  typeName: string,
+  listFieldName: string,
+  fallbackFn?: () => Promise<T[]>
+): Promise<T[]> {
+  const fields = await getLiveScalarFields(typeName);
+  if (!fields || fields.length === 0) {
+    return fallbackFn ? fallbackFn() : [];
+  }
+
+  const query = `query ListLiveItems($limit: Int, $nextToken: String) {
+    ${listFieldName}(limit: $limit, nextToken: $nextToken) {
+      items { ${fields.join(" ")} }
+      nextToken
+    }
+  }`;
+
+  const out: T[] = [];
+  let nextToken: string | null | undefined = undefined;
+  do {
+    const res = await runRawGraphql(query, {
+      limit: 1000,
+      nextToken: nextToken ?? null,
+    });
+    if (res.errors?.length) {
+      liveScalarFieldsCache.delete(typeName);
+      if (fallbackFn) return fallbackFn();
+      throw new Error(res.errors.map((e) => e.message).join("; "));
+    }
+    const container = res.data?.[listFieldName] as
+      | { items?: Array<T | null>; nextToken?: string | null }
+      | undefined;
+    if (!container) {
+      if (fallbackFn) return fallbackFn();
+      break;
+    }
+    for (const item of container.items ?? []) {
+      if (item != null) out.push(item);
+    }
+    nextToken = container.nextToken;
+  } while (nextToken);
+
+  return out;
 }
 
 /** Great-circle distance between two points, in feet. */
@@ -692,26 +858,32 @@ function App() {
     };
   }, []);
 
-  // TypeDetail rows fill the Type dropdown.
+  // TypeDetail rows fill the Type dropdown (fetched with live schema fields so geometry/shape are always included).
   useEffect(() => {
     let active = true;
     const load = () =>
-      client.models.TypeDetail.list({ limit: 1000 }).then(({ data }) => {
+      listAllLiveGraphqlRows<TypeDetailRow>("TypeDetail", "listTypeDetails", () =>
+        client.models.TypeDetail.list({ limit: 1000 }).then(
+          ({ data }) => data ?? []
+        )
+      ).then((data) => {
         if (!active || !data) return;
         const rows = [...data].sort((a, b) =>
           (a.taskNumber ?? "")
             .trim()
-            .localeCompare((b.taskNumber ?? "").trim(), undefined, { numeric: true })
+            .localeCompare((b.taskNumber ?? "").trim(), undefined, {
+              numeric: true,
+            })
         );
         setTypeDetails(rows);
       });
 
-    load();
+    void load();
 
     const subscriptions = [
-      client.models.TypeDetail.onCreate().subscribe({ next: () => load() }),
-      client.models.TypeDetail.onUpdate().subscribe({ next: () => load() }),
-      client.models.TypeDetail.onDelete().subscribe({ next: () => load() }),
+      client.models.TypeDetail.onCreate().subscribe({ next: () => void load() }),
+      client.models.TypeDetail.onUpdate().subscribe({ next: () => void load() }),
+      client.models.TypeDetail.onDelete().subscribe({ next: () => void load() }),
     ];
 
     return () => {
@@ -784,8 +956,6 @@ function App() {
   const trackSyncInFlightRef = useRef(false);
   const trackSyncPendingRef = useRef(false);
   const syncTrackRows = useCallback(async () => {
-    const trackModel = client.models.Track;
-    if (!trackModel) return;
     if (trackSyncInFlightRef.current) {
       trackSyncPendingRef.current = true;
       return;
@@ -795,18 +965,28 @@ function App() {
     try {
       do {
         trackSyncPendingRef.current = false;
-        const collected: TrackRow[] = [];
-        let nextToken: string | null | undefined = undefined;
-        do {
-          const res: {
-            data: TrackRow[];
-            nextToken?: string | null;
-            errors?: Array<{ message: string }>;
-          } = await trackModel.list({ limit: 1000, nextToken });
-          if (res.errors?.length) return;
-          if (res.data?.length) collected.push(...res.data);
-          nextToken = res.nextToken;
-        } while (nextToken);
+        const trackModel = client.models.Track;
+        const collected = await listAllLiveGraphqlRows<TrackRow>(
+          "Track",
+          "listTracks",
+          trackModel
+            ? async () => {
+                const items: TrackRow[] = [];
+                let nextToken: string | null | undefined = undefined;
+                do {
+                  const res: {
+                    data: TrackRow[];
+                    nextToken?: string | null;
+                    errors?: Array<{ message: string }>;
+                  } = await trackModel.list({ limit: 1000, nextToken });
+                  if (res.errors?.length) return items;
+                  if (res.data?.length) items.push(...res.data);
+                  nextToken = res.nextToken;
+                } while (nextToken);
+                return items;
+              }
+            : undefined
+        );
 
         const sorted = sortTrackRows(collected);
         setTrackRows((current) =>
@@ -821,10 +1001,8 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const trackModel = client.models.Track;
-    if (!trackModel) return;
-
     let active = true;
+    const trackModel = client.models.Track;
 
     const upsertTrack = (item: TrackRow) => {
       if (!active || !item?.id) return;
@@ -847,20 +1025,22 @@ function App() {
 
     void syncTrackRows();
 
-    const subscriptions = [
-      trackModel.onCreate().subscribe({
-        next: upsertTrack,
-        error: () => undefined,
-      }),
-      trackModel.onUpdate().subscribe({
-        next: upsertTrack,
-        error: () => undefined,
-      }),
-      trackModel.onDelete().subscribe({
-        next: removeTrack,
-        error: () => undefined,
-      }),
-    ];
+    const subscriptions = trackModel
+      ? [
+          trackModel.onCreate().subscribe({
+            next: upsertTrack,
+            error: () => undefined,
+          }),
+          trackModel.onUpdate().subscribe({
+            next: upsertTrack,
+            error: () => undefined,
+          }),
+          trackModel.onDelete().subscribe({
+            next: removeTrack,
+            error: () => undefined,
+          }),
+        ]
+      : [];
 
     const handleWake = () => {
       if (document.visibilityState === "visible") {
@@ -882,8 +1062,6 @@ function App() {
   }, [syncTrackRows]);
 
   useEffect(() => {
-    if (!client.models.Track) return;
-
     if (activeTab === "track") {
       void syncTrackRows();
     }
@@ -1364,6 +1542,334 @@ function App() {
     return out;
   }
 
+  async function fetchAllTypeDetailsLive(): Promise<TypeDetailRow[]> {
+    return listAllLiveGraphqlRows<TypeDetailRow>(
+      "TypeDetail",
+      "listTypeDetails",
+      () => listAllModelRows((opts) => client.models.TypeDetail.list(opts))
+    );
+  }
+
+  async function fetchAllTracksLive(): Promise<TrackRow[]> {
+    return listAllLiveGraphqlRows<TrackRow>(
+      "Track",
+      "listTracks",
+      client.models.Track
+        ? () => listAllModelRows((opts) => client.models.Track.list(opts))
+        : undefined
+    );
+  }
+
+  async function upsertComputedTracksLive(
+    computedTracks: ComputedTrackRecord[],
+    preloadedTracks?: TrackRow[]
+  ): Promise<void> {
+    const liveTrackFields = await getLiveScalarFields("Track");
+
+    if (liveTrackFields && liveTrackFields.length > 0) {
+      const allowedInputFields = new Set(
+        liveTrackFields.filter(
+          (f) =>
+            f !== "id" &&
+            f !== "__typename" &&
+            f !== "createdAt" &&
+            f !== "updatedAt"
+        )
+      );
+      const selection = liveTrackFields.join(" ");
+      const existingTracks = preloadedTracks ?? (await fetchAllTracksLive());
+
+      const byTrack = new Map<number, TrackRow[]>();
+      for (const row of existingTracks) {
+        const list = byTrack.get(row.track);
+        if (list) list.push(row);
+        else byTrack.set(row.track, [row]);
+      }
+
+      const activeNums = new Set<number>();
+      const ops: Array<Promise<unknown>> = [];
+
+      const buildInput = (rec: ComputedTrackRecord, id?: string) => {
+        const candidate: Record<string, unknown> = {
+          track: rec.track,
+          geometry: rec.geometry,
+          numpoint: rec.numpoint,
+          unitprice: rec.unitprice,
+          width: rec.width,
+          quan: rec.quan,
+          yd2: rec.yd2,
+          totalprice: rec.totalprice,
+          ft2: rec.ft2,
+          value: rec.value,
+        };
+        const input: Record<string, unknown> = id ? { id } : {};
+        for (const [k, v] of Object.entries(candidate)) {
+          if (allowedInputFields.has(k)) {
+            input[k] = v;
+          }
+        }
+        return input;
+      };
+
+      for (const rec of computedTracks) {
+        activeNums.add(rec.track);
+        const matches = byTrack.get(rec.track) ?? [];
+        const primary = matches[0];
+        if (primary) {
+          ops.push(
+            runRawGraphql(
+              `mutation UpdateTrackLive($input: UpdateTrackInput!) {
+                updateTrack(input: $input) { ${selection} }
+              }`,
+              { input: buildInput(rec, primary.id) }
+            )
+          );
+          for (const dup of matches.slice(1)) {
+            ops.push(
+              runRawGraphql(
+                `mutation DeleteTrackLive($input: DeleteTrackInput!) {
+                  deleteTrack(input: $input) { id }
+                }`,
+                { input: { id: dup.id } }
+              )
+            );
+          }
+        } else {
+          ops.push(
+            runRawGraphql(
+              `mutation CreateTrackLive($input: CreateTrackInput!) {
+                createTrack(input: $input) { ${selection} }
+              }`,
+              { input: buildInput(rec) }
+            )
+          );
+        }
+      }
+
+      for (const [tNum, rows] of byTrack.entries()) {
+        if (!activeNums.has(tNum)) {
+          for (const stale of rows) {
+            ops.push(
+              runRawGraphql(
+                `mutation DeleteTrackLive($input: DeleteTrackInput!) {
+                  deleteTrack(input: $input) { id }
+                }`,
+                { input: { id: stale.id } }
+              )
+            );
+          }
+        }
+      }
+
+      await Promise.all(ops);
+      return;
+    }
+
+    if (client.models.Track) {
+      const existingTracks =
+        preloadedTracks ??
+        (await listAllModelRows((opts) => client.models.Track.list(opts)));
+      const byTrack = new Map<number, TrackRow[]>();
+      for (const row of existingTracks) {
+        const list = byTrack.get(row.track);
+        if (list) list.push(row);
+        else byTrack.set(row.track, [row]);
+      }
+
+      const activeNums = new Set<number>();
+      const ops: Array<Promise<unknown>> = [];
+
+      for (const rec of computedTracks) {
+        activeNums.add(rec.track);
+        const matches = byTrack.get(rec.track) ?? [];
+        const primary = matches[0];
+        if (primary) {
+          ops.push(
+            client.models.Track.update({
+              id: primary.id,
+              track: rec.track,
+              geometry: rec.geometry,
+              numpoint: rec.numpoint,
+              unitprice: rec.unitprice,
+              width: rec.width,
+              quan: rec.quan,
+              yd2: rec.yd2,
+              totalprice: rec.totalprice,
+            })
+          );
+          for (const dup of matches.slice(1)) {
+            ops.push(client.models.Track.delete({ id: dup.id }));
+          }
+        } else {
+          ops.push(
+            client.models.Track.create({
+              track: rec.track,
+              geometry: rec.geometry,
+              numpoint: rec.numpoint,
+              unitprice: rec.unitprice,
+              width: rec.width,
+              quan: rec.quan,
+              yd2: rec.yd2,
+              totalprice: rec.totalprice,
+            })
+          );
+        }
+      }
+
+      for (const [tNum, rows] of byTrack.entries()) {
+        if (!activeNums.has(tNum)) {
+          for (const stale of rows) {
+            ops.push(client.models.Track.delete({ id: stale.id }));
+          }
+        }
+      }
+
+      await Promise.all(ops);
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    setTrackRows(
+      computedTracks.map((rec) => ({
+        id: `local-track-${rec.track}`,
+        track: rec.track,
+        geometry: rec.geometry,
+        numpoint: rec.numpoint,
+        unitprice: rec.unitprice,
+        width: rec.width,
+        quan: rec.quan,
+        yd2: rec.yd2,
+        totalprice: rec.totalprice,
+        fitting: null,
+        valve: null,
+        weight: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      }))
+    );
+  }
+
+  async function uploadComputedGeoJson(plan: TrackComputePlan): Promise<string> {
+    const summary = `point.json (${plan.pointGeoJson.features.length}), line.json (${plan.lineGeoJson.features.length}), area.json (${plan.areaGeoJson.features.length})`;
+    try {
+      const pointStr = JSON.stringify(plan.pointGeoJson);
+      const lineStr = JSON.stringify(plan.lineGeoJson);
+      const areaStr = JSON.stringify(plan.areaGeoJson);
+
+      await Promise.all([
+        uploadData({
+          path: "locations/point.json",
+          data: pointStr,
+          options: { contentType: "application/geo+json" },
+        }).result,
+        uploadData({
+          path: "locations/line.json",
+          data: lineStr,
+          options: { contentType: "application/geo+json" },
+        }).result,
+        uploadData({
+          path: "locations/area.json",
+          data: areaStr,
+          options: { contentType: "application/geo+json" },
+        }).result,
+      ]);
+
+      await Promise.allSettled([
+        uploadData({
+          path: "geojson/point.json",
+          data: pointStr,
+          options: { contentType: "application/geo+json" },
+        }).result,
+        uploadData({
+          path: "geojson/line.json",
+          data: lineStr,
+          options: { contentType: "application/geo+json" },
+        }).result,
+        uploadData({
+          path: "geojson/area.json",
+          data: areaStr,
+          options: { contentType: "application/geo+json" },
+        }).result,
+      ]);
+      return summary;
+    } catch {
+      return `${summary} (S3 bucket pending deploy)`;
+    }
+  }
+
+  async function invokeComputeTracksLive(): Promise<{
+    unsupported?: boolean;
+    parsed?: Record<string, unknown> | null;
+    errorMessage?: string;
+  }> {
+    // Try typed ComputeTracksResult object selection first via live GraphQL
+    // (works even when local amplify_outputs.json hasn't added computeTracks yet).
+    const typedRes = await runRawGraphql(
+      `mutation ComputeTracksLive {
+        computeTracks {
+          ok
+          error
+          tracksProcessed
+          pointsUpdated
+          pointCount
+          lineCount
+          areaCount
+          durationMs
+        }
+      }`
+    );
+
+    if (!typedRes.errors?.length && typedRes.data?.computeTracks != null) {
+      const raw = typedRes.data.computeTracks;
+      return {
+        parsed:
+          typeof raw === "string"
+            ? (JSON.parse(raw) as Record<string, unknown>)
+            : (raw as Record<string, unknown>),
+      };
+    }
+
+    const typedErrText = (typedRes.errors ?? [])
+      .map((e) => e.message)
+      .join("; ");
+
+    if (/SubselectionNotAllowed/i.test(typedErrText)) {
+      const scalarRes = await runRawGraphql(
+        `mutation ComputeTracksScalar { computeTracks }`
+      );
+      if (!scalarRes.errors?.length && scalarRes.data?.computeTracks != null) {
+        const raw = scalarRes.data.computeTracks;
+        return {
+          parsed:
+            typeof raw === "string"
+              ? (JSON.parse(raw) as Record<string, unknown>)
+              : (raw as Record<string, unknown>),
+        };
+      }
+      const scalarErr = (scalarRes.errors ?? [])
+        .map((e) => e.message)
+        .join("; ");
+      if (
+        /serialize|undefined|Unknown field|FieldUndefined|not found|Unauthorized|unavailable/i.test(
+          scalarErr
+        )
+      ) {
+        return { unsupported: true };
+      }
+      return { errorMessage: scalarErr };
+    }
+
+    if (
+      /serialize|undefined|Unknown field|FieldUndefined|not found|Unauthorized|unavailable/i.test(
+        typedErrText
+      )
+    ) {
+      return { unsupported: true };
+    }
+
+    return { errorMessage: typedErrText || "Compute mutation failed." };
+  }
+
   async function refreshLocationsAndTracks() {
     const [locRows] = await Promise.all([
       listAllModelRows((opts) => client.models.Location01.list(opts)),
@@ -1387,7 +1893,7 @@ function App() {
 
     const [allLocations, allTypeDetails] = await Promise.all([
       listAllModelRows((opts) => client.models.Location01.list(opts)),
-      listAllModelRows((opts) => client.models.TypeDetail.list(opts)),
+      fetchAllTypeDetailsLive(),
     ]);
 
     const plan = evaluateTrackCompute(allLocations, allTypeDetails);
@@ -1454,87 +1960,7 @@ function App() {
       ],
     });
 
-    if (client.models.Track) {
-      const existingTracks = await listAllModelRows((opts) =>
-        client.models.Track.list(opts)
-      );
-      const byTrack = new Map<number, TrackRow[]>();
-      for (const row of existingTracks) {
-        const list = byTrack.get(row.track);
-        if (list) list.push(row);
-        else byTrack.set(row.track, [row]);
-      }
-
-      const activeNums = new Set<number>();
-      const ops: Array<Promise<unknown>> = [];
-
-      for (const rec of plan.computedTracks) {
-        activeNums.add(rec.track);
-        const matches = byTrack.get(rec.track) ?? [];
-        const primary = matches[0];
-        if (primary) {
-          ops.push(
-            client.models.Track.update({
-              id: primary.id,
-              track: rec.track,
-              geometry: rec.geometry,
-              numpoint: rec.numpoint,
-              unitprice: rec.unitprice,
-              width: rec.width,
-              quan: rec.quan,
-              yd2: rec.yd2,
-              totalprice: rec.totalprice,
-            })
-          );
-          for (const dup of matches.slice(1)) {
-            ops.push(client.models.Track.delete({ id: dup.id }));
-          }
-        } else {
-          ops.push(
-            client.models.Track.create({
-              track: rec.track,
-              geometry: rec.geometry,
-              numpoint: rec.numpoint,
-              unitprice: rec.unitprice,
-              width: rec.width,
-              quan: rec.quan,
-              yd2: rec.yd2,
-              totalprice: rec.totalprice,
-            })
-          );
-        }
-      }
-
-      for (const [tNum, rows] of byTrack.entries()) {
-        if (!activeNums.has(tNum)) {
-          for (const stale of rows) {
-            ops.push(client.models.Track.delete({ id: stale.id }));
-          }
-        }
-      }
-
-      await Promise.all(ops);
-    } else {
-      const nowIso = new Date().toISOString();
-      setTrackRows(
-        plan.computedTracks.map((rec) => ({
-          id: `local-track-${rec.track}`,
-          track: rec.track,
-          geometry: rec.geometry,
-          numpoint: rec.numpoint,
-          unitprice: rec.unitprice,
-          width: rec.width,
-          quan: rec.quan,
-          yd2: rec.yd2,
-          totalprice: rec.totalprice,
-          fitting: null,
-          valve: null,
-          weight: null,
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        }))
-      );
-    }
+    await upsertComputedTracksLive(plan.computedTracks);
 
     // Step 4: upload point.json, line.json, area.json to Amplify Storage.
     setComputeWindow({
@@ -1564,52 +1990,7 @@ function App() {
       ],
     });
 
-    let geoSavedNote = `point.json (${plan.pointGeoJson.features.length}), line.json (${plan.lineGeoJson.features.length}), area.json (${plan.areaGeoJson.features.length})`;
-    try {
-      const pointStr = JSON.stringify(plan.pointGeoJson);
-      const lineStr = JSON.stringify(plan.lineGeoJson);
-      const areaStr = JSON.stringify(plan.areaGeoJson);
-
-      await Promise.all([
-        uploadData({
-          path: "locations/point.json",
-          data: pointStr,
-          options: { contentType: "application/geo+json" },
-        }).result,
-        uploadData({
-          path: "locations/line.json",
-          data: lineStr,
-          options: { contentType: "application/geo+json" },
-        }).result,
-        uploadData({
-          path: "locations/area.json",
-          data: areaStr,
-          options: { contentType: "application/geo+json" },
-        }).result,
-      ]);
-
-      // Best-effort mirror to geojson/* when storage policy includes geojson/*.
-      await Promise.allSettled([
-        uploadData({
-          path: "geojson/point.json",
-          data: pointStr,
-          options: { contentType: "application/geo+json" },
-        }).result,
-        uploadData({
-          path: "geojson/line.json",
-          data: lineStr,
-          options: { contentType: "application/geo+json" },
-        }).result,
-        uploadData({
-          path: "geojson/area.json",
-          data: areaStr,
-          options: { contentType: "application/geo+json" },
-        }).result,
-      ]);
-    } catch {
-      geoSavedNote = `${geoSavedNote} (S3 bucket pending deploy)`;
-    }
-
+    const geoSavedNote = await uploadComputedGeoJson(plan);
     await refreshLocationsAndTracks();
 
     const elapsedMs = Date.now() - startedAt;
@@ -1659,38 +2040,23 @@ function App() {
 
     let usedFallback = false;
     try {
-      if (!client.mutations?.computeTracks) {
+      const liveCall = await invokeComputeTracksLive();
+      if (liveCall.unsupported) {
         usedFallback = true;
         await runClientComputeFallback(startedAt);
         return;
       }
 
-      const { data, errors } = await client.mutations.computeTracks();
-      if (errors?.length) {
-        const combined = errors.map((e) => e.message).join("; ");
-        // If AppSync hasn't updated schema/serialization yet, seamlessly run fallback.
-        if (
-          /serialize|undefined|Unknown field|not found|Unauthorized/i.test(
-            combined
-          )
-        ) {
-          usedFallback = true;
-          await runClientComputeFallback(startedAt);
-          return;
-        }
+      if (liveCall.errorMessage) {
         setComputeWindow({
           open: true,
           status: "error",
-          steps: [{ state: "error", text: `Error: ${combined}` }],
+          steps: [{ state: "error", text: `Error: ${liveCall.errorMessage}` }],
         });
         return;
       }
 
-      const parsed =
-        typeof data === "string"
-          ? (JSON.parse(data) as Record<string, unknown>)
-          : (data as Record<string, unknown> | null);
-
+      const parsed = liveCall.parsed ?? null;
       if (!parsed || parsed.ok === false) {
         const rawErr = String(parsed?.error ?? "Track validation failed.");
         const parts = rawErr
@@ -1710,18 +2076,94 @@ function App() {
         return;
       }
 
-      await refreshLocationsAndTracks();
+      // Fetch fresh Location01, TypeDetail (with live geometry/shape), and Track rows,
+      // and reconcile immediately if an older deployed Lambda produced stale geometry.
+      const [locRows, liveTypeDetails, backendTracks] = await Promise.all([
+        listAllModelRows((opts) => client.models.Location01.list(opts)),
+        fetchAllTypeDetailsLive(),
+        fetchAllTracksLive(),
+      ]);
+      setLocations(locRows);
 
-      const legacyCounts = (parsed.geoJsonCounts ?? {}) as Record<
-        string,
-        number
-      >;
-      const pCount = Number(parsed.pointCount ?? legacyCounts.point ?? 0);
-      const lCount = Number(parsed.lineCount ?? legacyCounts.line ?? 0);
-      const aCount = Number(parsed.areaCount ?? legacyCounts.area ?? 0);
-      const tracksDone = Number(parsed.tracksProcessed ?? 0);
+      const verifiedPlan = evaluateTrackCompute(locRows, liveTypeDetails);
+      if (!verifiedPlan.ok) {
+        setComputeWindow({
+          open: true,
+          status: "error",
+          steps: [
+            { state: "error", text: "Step 0 failed validation:" },
+            ...verifiedPlan.errors.map((errText) => ({
+              state: "error" as const,
+              text: errText,
+            })),
+          ],
+        });
+        return;
+      }
+
+      const backendByTrack = new Map<number, TrackRow>();
+      for (const tr of backendTracks) {
+        if (typeof tr.track === "number") backendByTrack.set(tr.track, tr);
+      }
+
+      const needsReconcile =
+        verifiedPlan.computedTracks.length !== backendByTrack.size ||
+        verifiedPlan.computedTracks.some((expected) => {
+          const actual = backendByTrack.get(expected.track);
+          if (!actual) return true;
+          return (
+            actual.geometry !== expected.geometry ||
+            actual.numpoint !== expected.numpoint ||
+            Math.abs((actual.quan ?? 0) - expected.quan) > 0.01 ||
+            Math.abs((actual.yd2 ?? 0) - expected.yd2) > 0.01
+          );
+        });
+
+      let pCount: number;
+      let lCount: number;
+      let aCount: number;
+      let tracksDone: number;
+
+      if (needsReconcile) {
+        if (verifiedPlan.locationLengthUpdates.length > 0) {
+          await Promise.all(
+            verifiedPlan.locationLengthUpdates.map((upd) =>
+              client.models.Location01.update({
+                id: upd.id,
+                length: upd.length,
+              })
+            )
+          );
+        }
+        await upsertComputedTracksLive(
+          verifiedPlan.computedTracks,
+          backendTracks
+        );
+        await uploadComputedGeoJson(verifiedPlan);
+        await syncTrackRows();
+
+        pCount = verifiedPlan.pointGeoJson.features.length;
+        lCount = verifiedPlan.lineGeoJson.features.length;
+        aCount = verifiedPlan.areaGeoJson.features.length;
+        tracksDone = verifiedPlan.computedTracks.length;
+      } else {
+        const sortedTracks = sortTrackRows(backendTracks);
+        setTrackRows((current) =>
+          areTrackRowsEqual(current, sortedTracks) ? current : sortedTracks
+        );
+
+        const legacyCounts = (parsed.geoJsonCounts ?? {}) as Record<
+          string,
+          number
+        >;
+        pCount = Number(parsed.pointCount ?? legacyCounts.point ?? 0);
+        lCount = Number(parsed.lineCount ?? legacyCounts.line ?? 0);
+        aCount = Number(parsed.areaCount ?? legacyCounts.area ?? 0);
+        tracksDone = Number(parsed.tracksProcessed ?? 0);
+      }
+
       const ptsUpdated = Number(parsed.pointsUpdated ?? 0);
-      const ms = Number(parsed.durationMs ?? Date.now() - startedAt);
+      const ms = Date.now() - startedAt;
 
       setComputeWindow({
         open: true,
