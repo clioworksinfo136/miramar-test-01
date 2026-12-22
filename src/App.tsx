@@ -249,6 +249,11 @@ function App() {
   >(null);
   const [saving, setSaving] = useState(false);
   const [computing, setComputing] = useState(false);
+  const [computeWindow, setComputeWindow] = useState<{
+    open: boolean;
+    status: "running" | "done" | "error";
+    steps: string[];
+  }>({ open: false, status: "running", steps: [] });
   const [editingDateRow, setEditingDateRow] = useState<DateRow | null>(null);
   const [deletingDateId, setDeletingDateId] = useState<string | null>(null);
   const [pendingDatePrompt, setPendingDatePrompt] = useState<{
@@ -1203,22 +1208,34 @@ function App() {
 
   async function handleCompute() {
     if (!client.mutations?.computeTracks) {
-      setNotice({
-        kind: "warn",
-        text: "Compute Lambda is not deployed in amplify_outputs.json yet.",
+      setComputeWindow({
+        open: true,
+        status: "error",
+        steps: ["Compute Lambda is not deployed in amplify_outputs.json yet."],
       });
       return;
     }
 
     setComputing(true);
     setNotice(null);
+    setComputeWindow({
+      open: true,
+      status: "running",
+      steps: [
+        "Step 0: Validating track geometry point counts…",
+        "Step 1–3: Computing point lengths, track metrics & quantities…",
+        "Step 4: Generating point.json, line.json, area.json…",
+      ],
+    });
 
     try {
       const { data, errors } = await client.mutations.computeTracks();
       if (errors?.length) {
-        setNotice({
-          kind: "warn",
-          text: errors.map((e) => e.message).join("; "),
+        const msg = errors.map((e) => e.message).join("; ");
+        setComputeWindow({
+          open: true,
+          status: "error",
+          steps: [`Failed: ${msg}`],
         });
         return;
       }
@@ -1229,12 +1246,23 @@ function App() {
           : (data as Record<string, unknown> | null);
 
       if (!parsed || parsed.ok === false) {
-        setNotice({
-          kind: "warn",
-          text: String(parsed?.error ?? "Compute validation failed."),
+        const msg = String(parsed?.error ?? "Compute validation failed.");
+        setComputeWindow({
+          open: true,
+          status: "error",
+          steps: [`Validation failed: ${msg}`],
         });
         return;
       }
+
+      setComputeWindow((current) => ({
+        ...current,
+        steps: [
+          "Step 0: Track geometry validation passed.",
+          `Step 1–3: Processed ${parsed.tracksProcessed ?? 0} track(s), updated ${parsed.pointsUpdated ?? 0} point length(s).`,
+          "Refreshing local Location01 and Track tables…",
+        ],
+      }));
 
       // Refresh Location01 and Track tables so UI reflects computed lengths and tracks.
       const [{ data: locData }, trackRes] = await Promise.all([
@@ -1251,14 +1279,22 @@ function App() {
       }
 
       const counts = (parsed.geoJsonCounts ?? {}) as Record<string, number>;
-      setNotice({
-        kind: "ok",
-        text: `Computed ${parsed.tracksProcessed ?? 0} track(s). GeoJSON saved: point (${counts.point ?? 0}), line (${counts.line ?? 0}), area (${counts.area ?? 0}).`,
+      setComputeWindow({
+        open: true,
+        status: "done",
+        steps: [
+          "Step 0: Track geometry validation passed.",
+          `Step 1: Updated ${parsed.pointsUpdated ?? 0} point length(s).`,
+          `Step 2–3: Computed ${parsed.tracksProcessed ?? 0} track(s).`,
+          `Step 4: Saved GeoJSON — point (${counts.point ?? 0}), line (${counts.line ?? 0}), area (${counts.area ?? 0}).`,
+        ],
       });
     } catch (err) {
-      setNotice({
-        kind: "warn",
-        text: err instanceof Error ? err.message : "Compute failed.",
+      const msg = err instanceof Error ? err.message : "Compute failed.";
+      setComputeWindow({
+        open: true,
+        status: "error",
+        steps: [`Failed: ${msg}`],
       });
     } finally {
       setComputing(false);
@@ -1893,6 +1929,40 @@ function App() {
           onSubmit={handleUpdateDateRow}
           onCancel={() => setEditingDateRow(null)}
         />
+      )}
+      {computeWindow.open && (
+        <div
+          className="compute-window"
+          role="status"
+          aria-live="polite"
+          aria-label="Compute progress"
+        >
+          <div className="compute-window__head">
+            <span
+              className={`compute-window__title compute-window__title--${computeWindow.status}`}
+            >
+              {computeWindow.status === "running"
+                ? "Computing…"
+                : computeWindow.status === "done"
+                  ? "Compute Complete"
+                  : "Compute Error"}
+            </span>
+            <button
+              type="button"
+              className="compute-window__close"
+              onClick={() =>
+                setComputeWindow((current) => ({ ...current, open: false }))
+              }
+            >
+              Close
+            </button>
+          </div>
+          <ul className="compute-window__steps">
+            {computeWindow.steps.map((step, index) => (
+              <li key={index}>{step}</li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );

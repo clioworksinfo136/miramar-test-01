@@ -804,6 +804,62 @@ button.is-secondary {
   background-color: #fff;
 }
 
+.compute-window {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 900;
+  width: min(360px, 90vw);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid #d9d0ee;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  font-size: 0.78rem;
+  color: #213547;
+}
+
+.compute-window__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.compute-window__title {
+  font-weight: 700;
+}
+
+.compute-window__title--running {
+  color: #5b3ea8;
+}
+
+.compute-window__title--done {
+  color: #1d6b3f;
+}
+
+.compute-window__title--error {
+  color: #b3261e;
+}
+
+.compute-window__close {
+  padding: 2px 8px;
+  font-size: 0.72rem;
+  border-radius: 5px;
+  background-color: #eee;
+  color: #333;
+}
+
+.compute-window__steps {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  line-height: 1.35;
+}
+
 .ruler-ctrl-btn {
   display: flex;
   align-items: center;
