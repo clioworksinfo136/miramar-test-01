@@ -742,6 +742,16 @@ button.is-secondary {
   white-space: nowrap;
 }
 
+/* A point carries long type text; let the row stay one line and scroll. */
+.history-table {
+  width: auto;
+  min-width: 100%;
+}
+
+.history-table td {
+  white-space: nowrap;
+}
+
 .date-tab__sort {
   padding: 0;
   border: 0;

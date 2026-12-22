@@ -103,7 +103,46 @@ const TRACK_BASE_COLUMNS = [
   "numpoint",
 ] as const;
 
-const TRACK_SYSTEM_KEYS = new Set([
+const HISTORY_BASE_COLUMNS = [
+  "track",
+  "date",
+  "time",
+  "category",
+  "type",
+  "length",
+  "width",
+  "diameter",
+  "station",
+  "username",
+  "description",
+  "lat",
+  "lng",
+  "photos",
+] as const;
+
+/** Track first, lowest number up; inside a track, newest date and time first. */
+function historyOrder(a: Location, b: Location): number {
+  return (
+    (a.track ?? 0) - (b.track ?? 0) ||
+    (b.date ?? "").localeCompare(a.date ?? "") ||
+    (b.time ?? "").localeCompare(a.time ?? "") ||
+    (b.createdAt ?? "").localeCompare(a.createdAt ?? "")
+  );
+}
+
+function historyCell(column: string, value: unknown): string {
+  if (value == null || value === "") return "—";
+  if (Array.isArray(value)) {
+    const kept = value.filter(Boolean).length;
+    return kept ? String(kept) : "—";
+  }
+  if ((column === "lat" || column === "lng") && typeof value === "number") {
+    return value.toFixed(6);
+  }
+  return String(value);
+}
+
+const ROW_SYSTEM_KEYS = new Set([
   "id",
   "__typename",
   "createdAt",
@@ -293,6 +332,95 @@ async function listAllLiveGraphqlRows<T>(
   return out;
 }
 
+/** What a Date record can carry, used to tell the fullest duplicate apart. */
+const DATE_VALUE_FIELDS = [
+  "weather",
+  "hight",
+  "lowt",
+  "supervisor",
+  "inspector",
+  "labor",
+  "equipment",
+  "remark",
+  "comment",
+] as const;
+
+function filledFieldCount(row: DateRow): number {
+  const rec = row as unknown as Record<string, unknown>;
+  return DATE_VALUE_FIELDS.reduce((count, field) => {
+    const value = rec[field];
+    return value == null || String(value).trim() === "" ? count : count + 1;
+  }, 0);
+}
+
+/**
+ * Leaves one Date record per date. Duplicates are what the old existence
+ * check left behind; the row carrying the most filled-in fields survives,
+ * the oldest of them when they carry the same, so nothing typed in is
+ * thrown away. Rows with no date at all are left alone.
+ */
+async function dedupeDateRows(): Promise<{
+  removed: number;
+  dates: string[];
+  error?: string;
+}> {
+  const dateModel = client.models.Date;
+  if (!dateModel) return { removed: 0, dates: [] };
+
+  const rows: DateRow[] = [];
+  let nextToken: string | null | undefined = undefined;
+  do {
+    const res: {
+      data: DateRow[] | null;
+      nextToken?: string | null;
+      errors?: Array<{ message: string }>;
+    } = await dateModel.list({ limit: 1000, nextToken });
+    if (res.errors?.length) {
+      return {
+        removed: 0,
+        dates: [],
+        error: res.errors.map((e) => e.message).join("; "),
+      };
+    }
+    if (res.data?.length) rows.push(...res.data);
+    nextToken = res.nextToken;
+  } while (nextToken);
+
+  const byDate = new Map<string, DateRow[]>();
+  for (const row of rows) {
+    const key = (row.date ?? "").trim();
+    if (!key) continue;
+    const list = byDate.get(key);
+    if (list) list.push(row);
+    else byDate.set(key, [row]);
+  }
+
+  const doomed: DateRow[] = [];
+  const dates: string[] = [];
+  for (const [date, list] of byDate) {
+    if (list.length < 2) continue;
+    const ordered = [...list].sort(
+      (a, b) =>
+        filledFieldCount(b) - filledFieldCount(a) ||
+        (a.createdAt ?? "").localeCompare(b.createdAt ?? "")
+    );
+    dates.push(`${date} x${list.length}`);
+    doomed.push(...ordered.slice(1));
+  }
+
+  if (doomed.length === 0) return { removed: 0, dates: [] };
+
+  const results = await Promise.all(
+    doomed.map((row) => dateModel.delete({ id: row.id }))
+  );
+  const failed = results.filter((r) => r.errors?.length).length;
+  return {
+    removed: doomed.length - failed,
+    dates,
+    error: failed ? `${failed} duplicate row(s) could not be deleted` : undefined,
+  };
+}
+
 /** The geometry a TypeDetail row resolves to, read as the compute reads it. */
 function geometryOfType(row?: TypeDetailRow | null): TrackGeometryKind | null {
   if (!row) return null;
@@ -445,7 +573,7 @@ function App() {
   const rulerButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const [activeTab, setActiveTab] = useState<
-    "map" | "date" | "equipment" | "track"
+    "map" | "history" | "date" | "equipment" | "track"
   >("map");
   const [dateRows, setDateRows] = useState<DateRow[]>([]);
   const [equipmentRows, setEquipmentRows] = useState<EquipmentRow[]>([]);
@@ -510,6 +638,10 @@ function App() {
       text: string;
     }>;
   }>({ open: false, status: "running", steps: [] });
+  const [dateCleanup, setDateCleanup] = useState<{
+    state: "running" | "done" | "error";
+    text: string;
+  } | null>(null);
   const [editingDateRow, setEditingDateRow] = useState<DateRow | null>(null);
   const [deletingDateId, setDeletingDateId] = useState<string | null>(null);
   const [pendingDatePrompt, setPendingDatePrompt] = useState<{
@@ -841,14 +973,27 @@ function App() {
         return next;
       });
 
-    client.models.Location01.list().then(({ data }) => {
-      if (!active || !data) return;
+    // A list call returns one page - 100 rows when no limit is given - so
+    // page to the end; otherwise the map and the History tab quietly stop
+    // at the first hundred points.
+    void (async () => {
+      const all: Location[] = [];
+      let nextToken: string | null | undefined = undefined;
+      do {
+        const res: {
+          data: Location[] | null;
+          nextToken?: string | null;
+        } = await client.models.Location01.list({ limit: 1000, nextToken });
+        if (!active) return;
+        if (res.data?.length) all.push(...res.data);
+        nextToken = res.nextToken;
+      } while (nextToken);
       setLocations((current) => {
         const byId = new Map(current.map((entry) => [entry.id, entry]));
-        data.forEach((entry) => byId.set(entry.id, entry));
+        all.forEach((entry) => byId.set(entry.id, entry));
         return [...byId.values()];
       });
-    });
+    })();
 
     const subscriptions = [
       client.models.Location01.onCreate().subscribe({ next: upsert }),
@@ -2106,6 +2251,29 @@ function App() {
 
     let usedFallback = false;
     try {
+      // Step 0 starts on the Date table: one record per date.
+      setDateCleanup({
+        state: "running",
+        text: "Step 0: Checking the Date table for duplicates…",
+      });
+      const cleanup = await dedupeDateRows();
+      setDateCleanup(
+        cleanup.error
+          ? {
+              state: "error",
+              text: `Step 0: Date duplicates - ${cleanup.error}.`,
+            }
+          : cleanup.removed
+            ? {
+                state: "done",
+                text: `Step 0: Removed ${cleanup.removed} duplicate Date row(s): ${cleanup.dates.join(", ")}.`,
+              }
+            : {
+                state: "done",
+                text: "Step 0: Date table holds one record per date.",
+              }
+      );
+
       const liveCall = await invokeComputeTracksLive();
       if (liveCall.unsupported) {
         usedFallback = true;
@@ -2377,6 +2545,23 @@ function App() {
                   </button>
                 </div>
                 <ul className="compute-window__steps">
+                  {dateCleanup && (
+                    <li
+                      className={`compute-window__step compute-window__step--${dateCleanup.state}`}
+                    >
+                      <span
+                        className="compute-window__icon"
+                        aria-hidden="true"
+                      >
+                        {dateCleanup.state === "done"
+                          ? "✓"
+                          : dateCleanup.state === "error"
+                            ? "✗"
+                            : "⟳"}
+                      </span>
+                      <span>{dateCleanup.text}</span>
+                    </li>
+                  )}
                   {computeWindow.steps.map((step, index) => (
                     <li
                       key={index}
@@ -2531,6 +2716,15 @@ function App() {
           onClick={() => setActiveTab("map")}
         >
           Map
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "history"}
+          className={`page__tab${activeTab === "history" ? " is-active" : ""}`}
+          onClick={() => setActiveTab("history")}
+        >
+          History
         </button>
         <button
           type="button"
@@ -2767,6 +2961,58 @@ function App() {
           )}
         </div>
       </div>
+      {activeTab === "history" && (
+        <div className="date-tab" role="tabpanel">
+          {locations.length === 0 ? (
+            <p className="date-tab__empty">No Location01 records yet.</p>
+          ) : (
+            <div className="date-tab__scroll">
+              {(() => {
+                const cols: string[] = [...HISTORY_BASE_COLUMNS];
+                const seen = new Set<string>(cols);
+                for (const row of locations) {
+                  for (const [key, val] of Object.entries(
+                    row as unknown as Record<string, unknown>
+                  )) {
+                    if (
+                      !seen.has(key) &&
+                      !ROW_SYSTEM_KEYS.has(key) &&
+                      typeof val !== "function"
+                    ) {
+                      seen.add(key);
+                      cols.push(key);
+                    }
+                  }
+                }
+                const rows = [...locations].sort(historyOrder);
+                return (
+                  <table className="date-tab__table history-table">
+                    <thead>
+                      <tr>
+                        {cols.map((col) => (
+                          <th key={col}>{col}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => {
+                        const rec = row as unknown as Record<string, unknown>;
+                        return (
+                          <tr key={row.id}>
+                            {cols.map((col) => (
+                              <td key={col}>{historyCell(col, rec[col])}</td>
+                            ))}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                );
+              })()}
+            </div>
+          )}
+        </div>
+      )}
       {activeTab === "date" && (
         <div className="date-tab" role="tabpanel">
           {dateRows.length === 0 ? (
@@ -2933,7 +3179,7 @@ function App() {
                   )) {
                     if (
                       !seen.has(key) &&
-                      !TRACK_SYSTEM_KEYS.has(key) &&
+                      !ROW_SYSTEM_KEYS.has(key) &&
                       typeof val !== "function"
                     ) {
                       seen.add(key);
