@@ -57,6 +57,8 @@
 }
 
 .page__toolbar {
+  position: relative;
+  z-index: 30;
   flex: none;
   display: flex;
   flex-wrap: wrap;
@@ -804,19 +806,27 @@ button.is-secondary {
   background-color: #fff;
 }
 
+.compute-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
 .compute-window {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 900;
-  width: min(360px, 90vw);
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.97);
-  border: 1px solid #d9d0ee;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
-  font-size: 0.78rem;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 1000;
+  width: min(340px, 86vw);
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #c9bbe8;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  font-size: 0.74rem;
   color: #213547;
+  text-align: left;
 }
 
 .compute-window__head {
@@ -824,11 +834,14 @@ button.is-secondary {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding-bottom: 5px;
   margin-bottom: 6px;
+  border-bottom: 1px solid #ece7f8;
 }
 
 .compute-window__title {
   font-weight: 700;
+  font-size: 0.78rem;
 }
 
 .compute-window__title--running {
@@ -845,19 +858,55 @@ button.is-secondary {
 
 .compute-window__close {
   padding: 2px 8px;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   border-radius: 5px;
-  background-color: #eee;
+  background-color: #f3f1f8;
   color: #333;
+  border: 1px solid #d9d0ee;
+}
+
+.compute-window__close:hover {
+  background-color: #e6e0f5;
+  border-color: #7551c2;
 }
 
 .compute-window__steps {
+  list-style: none;
   margin: 0;
-  padding-left: 16px;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   line-height: 1.35;
+}
+
+.compute-window__step {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.compute-window__icon {
+  flex: none;
+  width: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.compute-window__step--done .compute-window__icon {
+  color: #1d6b3f;
+}
+
+.compute-window__step--error {
+  color: #b3261e;
+}
+
+.compute-window__step--running .compute-window__icon {
+  color: #5b3ea8;
+}
+
+.compute-window__step--pending {
+  color: #777;
 }
 
 .ruler-ctrl-btn {
