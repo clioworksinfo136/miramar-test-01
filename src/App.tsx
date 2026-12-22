@@ -20,6 +20,7 @@ import {
 } from "./trackCompute";
 import miramarBoundary from "./miramar-boundary.json";
 import centerline from "./centerline.json";
+import pipeNetwork from "./pipe.json";
 import "./App.css";
 
 const client = generateClient<Schema>();
@@ -78,6 +79,8 @@ function colorForCategory(category?: string | null): string {
 const BOUNDARY_LAYER = "miramar-boundary-line";
 const CENTERLINE_SOURCE = "centerline";
 const CENTERLINE_LAYER = "centerline-line";
+const PIPE_SOURCE = "pipe-network";
+const PIPE_LAYER = "pipe-network-line";
 const LOCATION_SOURCE = "location01";
 const LOCATION_LAYER = "location01-points";
 const RULER_SOURCE = "ruler-measure";
@@ -831,6 +834,28 @@ function App() {
             "line-color": "#6b7280",
             "line-width": 2.5,
             "line-dasharray": [4, 2],
+          },
+        });
+      }
+
+      // The pipe runs over the alignment, and under the points. CAD draws
+      // each run three times - a centreline and the two walls either side -
+      // so only the centreline is drawn, as one thick line; the walls are in
+      // the source should they ever be wanted.
+      if (!map.getSource(PIPE_SOURCE)) {
+        map.addSource(PIPE_SOURCE, {
+          type: "geojson",
+          data: pipeNetwork as GeoJSONSourceSpecification["data"],
+        });
+        map.addLayer({
+          id: PIPE_LAYER,
+          type: "line",
+          source: PIPE_SOURCE,
+          filter: ["==", ["get", "role"], "centerline"],
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": "#1b5e20",
+            "line-width": 5,
           },
         });
       }

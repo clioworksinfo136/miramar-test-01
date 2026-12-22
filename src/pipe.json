@@ -1,0 +1,1657 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32725939476438,
+            25.97043163490141
+          ],
+          [
+            -80.32726014693779,
+            25.97046706000752
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32726213356243,
+            25.970431587387107
+          ],
+          [
+            -80.32726288573667,
+            25.97046701249322
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32725665596632,
+            25.970431682415654
+          ],
+          [
+            -80.32725740813892,
+            25.970467107521763
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32726194089864,
+            25.97047074333461
+          ],
+          [
+            -80.3272765696624,
+            25.970483325203123
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32726382915702,
+            25.970468949506305
+          ],
+          [
+            -80.32727845792078,
+            25.970481531374634
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.3272600526402,
+            25.97047253716288
+          ],
+          [
+            -80.32727468140398,
+            25.970485119031583
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32730045651702,
+            25.97129012903042
+          ],
+          [
+            -80.32730278030486,
+            25.971349212688903
+          ],
+          [
+            -80.32730650080244,
+            25.971408237946186
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32729741376507,
+            25.97129019738409
+          ],
+          [
+            -80.3272997398631,
+            25.971349339819263
+          ],
+          [
+            -80.32730346406034,
+            25.971408423795168
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32730349926898,
+            25.971290060676687
+          ],
+          [
+            -80.32730582074662,
+            25.971349085558476
+          ],
+          [
+            -80.32730953754455,
+            25.971408052097136
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32730650080244,
+            25.971408237946186
+          ],
+          [
+            -80.32735188946661,
+            25.97201419687717
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32730953754455,
+            25.971408052097136
+          ],
+          [
+            -80.32735492622426,
+            25.972014011027486
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32730346406034,
+            25.971408423795168
+          ],
+          [
+            -80.32734885270897,
+            25.97201438272678
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32735188946661,
+            25.97201419687717
+          ],
+          [
+            -80.32735548636866,
+            25.97207046621037
+          ],
+          [
+            -80.32735785168907,
+            25.97212678882873
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32735492622426,
+            25.972014011027486
+          ],
+          [
+            -80.32735816787793,
+            25.97206372119804
+          ],
+          [
+            -80.32736044924576,
+            25.97211347493526
+          ],
+          [
+            -80.32736089420436,
+            25.97212671165303
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32734885270897,
+            25.97201438272678
+          ],
+          [
+            -80.32735208810841,
+            25.972063997029185
+          ],
+          [
+            -80.32735436507397,
+            25.972113654814187
+          ],
+          [
+            -80.32735480917377,
+            25.972126866004377
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32735785168907,
+            25.97212678882873
+          ],
+          [
+            -80.32741619992179,
+            25.974100402067574
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32736089431592,
+            25.972126715334234
+          ],
+          [
+            -80.32741924259945,
+            25.974100328572867
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.3273548090622,
+            25.972126862323172
+          ],
+          [
+            -80.32741315724412,
+            25.974100475562217
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741859664755,
+            25.974181469824043
+          ],
+          [
+            -80.3274200712295,
+            25.974232325559072
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32742133509659,
+            25.97418140495119
+          ],
+          [
+            -80.32742280967969,
+            25.974232260686215
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741585819852,
+            25.974181534696847
+          ],
+          [
+            -80.32741733277928,
+            25.974232390431883
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.3272783751424,
+            25.970487003928767
+          ],
+          [
+            -80.32727857940156,
+            25.970494433099162
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.3272809107518,
+            25.970486946967362
+          ],
+          [
+            -80.32728111501112,
+            25.97049437613776
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32727583953299,
+            25.970487060890118
+          ],
+          [
+            -80.327276043792,
+            25.970494490060517
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741652890932,
+            25.97411152987031
+          ],
+          [
+            -80.32741658900794,
+            25.97411356266895
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741906447428,
+            25.974111468624727
+          ],
+          [
+            -80.32741912457294,
+            25.974113501423364
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741399334438,
+            25.974111591115857
+          ],
+          [
+            -80.32741405344294,
+            25.974113623914494
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741739340763,
+            25.9741407709912
+          ],
+          [
+            -80.32741765767898,
+            25.974149709805157
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32742013181844,
+            25.97414070484596
+          ],
+          [
+            -80.32742039609002,
+            25.97414964365992
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.3274146549968,
+            25.974140837136382
+          ],
+          [
+            -80.32741491926795,
+            25.974149775950348
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32742057175085,
+            25.974249587654068
+          ],
+          [
+            -80.32752793172897,
+            25.97795217397902
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32742361447376,
+            25.974249515573106
+          ],
+          [
+            -80.32753097454722,
+            25.97795210189771
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741752902795,
+            25.97424965973497
+          ],
+          [
+            -80.32752488891074,
+            25.977952246060262
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32742037399439,
+            25.974242767384215
+          ],
+          [
+            -80.32742040189345,
+            25.974243729573484
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32742290959665,
+            25.97424270731676
+          ],
+          [
+            -80.32742293749573,
+            25.97424366950602
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741783839212,
+            25.97424282745164
+          ],
+          [
+            -80.32741786629116,
+            25.974243789640898
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.3274201966701,
+            25.974236651784302
+          ],
+          [
+            -80.32742026683208,
+            25.97423907154638
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32742293512041,
+            25.97423658691144
+          ],
+          [
+            -80.32742300528244,
+            25.974239006673514
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741745821981,
+            25.974236716657114
+          ],
+          [
+            -80.32741752838172,
+            25.97423913641919
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32752810226873,
+            25.977958055374295
+          ],
+          [
+            -80.32752813716891,
+            25.97795925897424
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32753063795073,
+            25.97795799530654
+          ],
+          [
+            -80.32753067285091,
+            25.977959198906486
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32752556658676,
+            25.977958115442
+          ],
+          [
+            -80.3275256014869,
+            25.977959319041954
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32752824254067,
+            25.977962892923692
+          ],
+          [
+            -80.32752832197666,
+            25.97796563242835
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32753098107733,
+            25.977962828050515
+          ],
+          [
+            -80.32753106051338,
+            25.977965567555174
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.327525504004,
+            25.977962957796816
+          ],
+          [
+            -80.32752558343995,
+            25.97796569730147
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.3275284472418,
+            25.97796995243949
+          ],
+          [
+            -80.3275288666846,
+            25.97798441773616
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32753118577862,
+            25.977969887566314
+          ],
+          [
+            -80.32753160522175,
+            25.97798435286298
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32752570870497,
+            25.977970017312618
+          ],
+          [
+            -80.32752612814744,
+            25.977984482609283
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32752889858396,
+            25.97798551784722
+          ],
+          [
+            -80.32754354826811,
+            25.97849073923906
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32753163712114,
+            25.97798545297404
+          ],
+          [
+            -80.327546286817,
+            25.97849067436584
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32752616004677,
+            25.977985582720343
+          ],
+          [
+            -80.32754080971921,
+            25.978490804112226
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32754816840233,
+            25.978650072562775
+          ],
+          [
+            -80.32754833673013,
+            25.9786558776337
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32755090695493,
+            25.97865000768954
+          ],
+          [
+            -80.32755107528287,
+            25.97865581276046
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32754542984974,
+            25.97865013743596
+          ],
+          [
+            -80.32754559817742,
+            25.97865594250688
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741772543683,
+            25.97415200167199
+          ],
+          [
+            -80.32741859664755,
+            25.974181469824043
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32742046384793,
+            25.97415193552675
+          ],
+          [
+            -80.32742133505931,
+            25.974181403678802
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741498702575,
+            25.97415206781718
+          ],
+          [
+            -80.32741585823577,
+            25.97418153596923
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32754366974405,
+            25.978494928550557
+          ],
+          [
+            -80.32754397796586,
+            25.978505558120858
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32754640829305,
+            25.978494863677337
+          ],
+          [
+            -80.32754671651512,
+            25.97850549324764
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32754093119506,
+            25.978494993423723
+          ],
+          [
+            -80.32754123941663,
+            25.97850562299403
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32754409941549,
+            25.978509746523663
+          ],
+          [
+            -80.32754810194513,
+            25.978647780672713
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32754683796482,
+            25.97850968165044
+          ],
+          [
+            -80.32755084049765,
+            25.978647715799482
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32754136086615,
+            25.978509811396833
+          ],
+          [
+            -80.32754536339259,
+            25.978647845545893
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32728004905826,
+            25.970547886400155
+          ],
+          [
+            -80.32728005987109,
+            25.970548279676578
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32728258466896,
+            25.970547829438747
+          ],
+          [
+            -80.3272825954818,
+            25.97054822271517
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32727751344756,
+            25.970547943361517
+          ],
+          [
+            -80.32727752426037,
+            25.97054833663794
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32728022187959,
+            25.970554172131937
+          ],
+          [
+            -80.32730045651702,
+            25.97129012903042
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32728326461259,
+            25.97055410377825
+          ],
+          [
+            -80.32730349926898,
+            25.971290060676687
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32727717914658,
+            25.970554240485566
+          ],
+          [
+            -80.32729741376507,
+            25.97129019738409
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32727989056245,
+            25.970542121705478
+          ],
+          [
+            -80.32727994818505,
+            25.97054421751285
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32728293329515,
+            25.970542053351792
+          ],
+          [
+            -80.3272829909178,
+            25.97054414915916
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32727684782974,
+            25.970542190059106
+          ],
+          [
+            -80.32727690545228,
+            25.970544285866474
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.3272786096491,
+            25.970495533241298
+          ],
+          [
+            -80.32727977140908,
+            25.97053778794544
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32728134810745,
+            25.97049547172298
+          ],
+          [
+            -80.32728250986841,
+            25.97053772642712
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32727587119075,
+            25.97049559475956
+          ],
+          [
+            -80.32727703294975,
+            25.970537849463703
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741637412843,
+            25.97410629450109
+          ],
+          [
+            -80.32741642044104,
+            25.974107860996607
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741890969328,
+            25.974106233255505
+          ],
+          [
+            -80.3274189560059,
+            25.974107799751028
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741383856359,
+            25.97410635574664
+          ],
+          [
+            -80.32741388487615,
+            25.974107922242155
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741671617866,
+            25.974117864140478
+          ],
+          [
+            -80.32741736088386,
+            25.974139670895116
+          ]
+        ]
+      },
+      "properties": {
+        "role": "centerline",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741925174375,
+            25.974117802894884
+          ],
+          [
+            -80.32741989644941,
+            25.974139609649527
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -80.32741418061357,
+            25.974117925386018
+          ],
+          [
+            -80.3274148253183,
+            25.974139732140664
+          ]
+        ]
+      },
+      "properties": {
+        "role": "wall",
+        "layer": "C-WATR-RAW~-PIPE-N"
+      }
+    }
+  ]
+}
