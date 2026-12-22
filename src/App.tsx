@@ -78,6 +78,7 @@ type TypeDetailRow = Schema["TypeDetail"]["type"];
 type CategoryRow = Schema["Category"]["type"];
 type DateRow = Schema["Date"]["type"];
 type EquipmentRow = Schema["Equipment"]["type"];
+type TrackRow = Schema["Track"]["type"];
 
 /** Great-circle distance between two points, in feet. */
 function distanceFeet(
@@ -191,11 +192,12 @@ function App() {
   const popupRef = useRef<mapboxgl.Popup | null>(null);
   const rulerButtonRef = useRef<HTMLButtonElement | null>(null);
 
-  const [activeTab, setActiveTab] = useState<"map" | "date" | "equipment">(
-    "map"
-  );
+  const [activeTab, setActiveTab] = useState<
+    "map" | "date" | "equipment" | "track"
+  >("map");
   const [dateRows, setDateRows] = useState<DateRow[]>([]);
   const [equipmentRows, setEquipmentRows] = useState<EquipmentRow[]>([]);
+  const [trackRows, setTrackRows] = useState<TrackRow[]>([]);
   const [newEquipmentId, setNewEquipmentId] = useState("");
   const [newEquipmentName, setNewEquipmentName] = useState("");
   const [addingEquipment, setAddingEquipment] = useState(false);
@@ -716,6 +718,33 @@ function App() {
       equipmentModel.onCreate().subscribe({ next: () => load() }),
       equipmentModel.onUpdate().subscribe({ next: () => load() }),
       equipmentModel.onDelete().subscribe({ next: () => load() }),
+    ];
+
+    return () => {
+      active = false;
+      subscriptions.forEach((item) => item.unsubscribe());
+    };
+  }, []);
+
+  // Track table rows for the track tab.
+  useEffect(() => {
+    const trackModel = client.models.Track;
+    if (!trackModel) return;
+
+    let active = true;
+    const load = () =>
+      trackModel.list({ limit: 1000 }).then(({ data }) => {
+        if (!active || !data) return;
+        const rows = [...data].sort((a, b) => (a.track ?? 0) - (b.track ?? 0));
+        setTrackRows(rows);
+      });
+
+    load();
+
+    const subscriptions = [
+      trackModel.onCreate().subscribe({ next: () => load() }),
+      trackModel.onUpdate().subscribe({ next: () => load() }),
+      trackModel.onDelete().subscribe({ next: () => load() }),
     ];
 
     return () => {
@@ -1352,6 +1381,15 @@ function App() {
         >
           Equipment
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "track"}
+          className={`page__tab${activeTab === "track" ? " is-active" : ""}`}
+          onClick={() => setActiveTab("track")}
+        >
+          track
+        </button>
       </div>
     </>
   );
@@ -1701,6 +1739,48 @@ function App() {
                     <tr key={row.id}>
                       <td>{row.EquipmentID ?? "—"}</td>
                       <td>{row.Equipment ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+      {activeTab === "track" && (
+        <div className="date-tab" role="tabpanel">
+          {trackRows.length === 0 ? (
+            <p className="date-tab__empty">No Track records yet.</p>
+          ) : (
+            <div className="date-tab__scroll">
+              <table className="date-tab__table">
+                <thead>
+                  <tr>
+                    <th>track</th>
+                    <th>geometry</th>
+                    <th>ft2</th>
+                    <th>yd2</th>
+                    <th>unitprice</th>
+                    <th>totalprice</th>
+                    <th>quan</th>
+                    <th>width</th>
+                    <th>value</th>
+                    <th>numpoint</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {trackRows.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.track}</td>
+                      <td>{row.geometry ?? "—"}</td>
+                      <td>{row.ft2 ?? "—"}</td>
+                      <td>{row.yd2 ?? "—"}</td>
+                      <td>{row.unitprice ?? "—"}</td>
+                      <td>{row.totalprice ?? "—"}</td>
+                      <td>{row.quan ?? "—"}</td>
+                      <td>{row.width ?? "—"}</td>
+                      <td>{row.value ?? "—"}</td>
+                      <td>{row.numpoint ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>
