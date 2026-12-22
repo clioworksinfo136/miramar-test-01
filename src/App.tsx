@@ -248,6 +248,7 @@ function App() {
     { kind: "warn" | "ok"; text: string } | null
   >(null);
   const [saving, setSaving] = useState(false);
+  const [computing, setComputing] = useState(false);
   const [editingDateRow, setEditingDateRow] = useState<DateRow | null>(null);
   const [deletingDateId, setDeletingDateId] = useState<string | null>(null);
   const [pendingDatePrompt, setPendingDatePrompt] = useState<{
@@ -1200,6 +1201,70 @@ function App() {
     setNewEquipmentName("");
   }
 
+  async function handleCompute() {
+    if (!client.mutations?.computeTracks) {
+      setNotice({
+        kind: "warn",
+        text: "Compute Lambda is not deployed in amplify_outputs.json yet.",
+      });
+      return;
+    }
+
+    setComputing(true);
+    setNotice(null);
+
+    try {
+      const { data, errors } = await client.mutations.computeTracks();
+      if (errors?.length) {
+        setNotice({
+          kind: "warn",
+          text: errors.map((e) => e.message).join("; "),
+        });
+        return;
+      }
+
+      const parsed =
+        typeof data === "string"
+          ? (JSON.parse(data) as Record<string, unknown>)
+          : (data as Record<string, unknown> | null);
+
+      if (!parsed || parsed.ok === false) {
+        setNotice({
+          kind: "warn",
+          text: String(parsed?.error ?? "Compute validation failed."),
+        });
+        return;
+      }
+
+      // Refresh Location01 and Track tables so UI reflects computed lengths and tracks.
+      const [{ data: locData }, trackRes] = await Promise.all([
+        client.models.Location01.list({ limit: 1000 }),
+        client.models.Track
+          ? client.models.Track.list({ limit: 1000 })
+          : Promise.resolve({ data: null }),
+      ]);
+      if (locData) setLocations(locData);
+      if (trackRes?.data) {
+        setTrackRows(
+          [...trackRes.data].sort((a, b) => (a.track ?? 0) - (b.track ?? 0))
+        );
+      }
+
+      const counts = (parsed.geoJsonCounts ?? {}) as Record<string, number>;
+      setNotice({
+        kind: "ok",
+        text: `Computed ${parsed.tracksProcessed ?? 0} track(s). GeoJSON saved: point (${counts.point ?? 0}), line (${counts.line ?? 0}), area (${counts.area ?? 0}).`,
+      });
+    } catch (err) {
+      setNotice({
+        kind: "warn",
+        text: err instanceof Error ? err.message : "Compute failed.",
+      });
+    } finally {
+      setComputing(false);
+    }
+  }
+
   // Category -> TypeDetail. categoryId is the real link; the plain category
   // string is also accepted so rows loaded before the link existed still show.
   const selectedCategoryId = categories.find(
@@ -1241,10 +1306,23 @@ function App() {
               key={label}
               type="button"
               className="is-toolbar"
-              disabled={label === "+New" && saving}
-              onClick={label === "+New" ? addLocation : undefined}
+              disabled={
+                (label === "+New" && saving) ||
+                (label === "Compute" && computing)
+              }
+              onClick={
+                label === "+New"
+                  ? addLocation
+                  : label === "Compute"
+                    ? handleCompute
+                    : undefined
+              }
             >
-              {label === "+New" && saving ? "Saving…" : label}
+              {label === "+New" && saving
+                ? "Saving…"
+                : label === "Compute" && computing
+                  ? "Computing…"
+                  : label}
             </button>
           ))}
         </div>

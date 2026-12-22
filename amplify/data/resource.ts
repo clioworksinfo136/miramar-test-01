@@ -1,4 +1,5 @@
 import { type ClientSchema, a, defineData } from "@aws-amplify/backend";
+import { computeTracks } from "../functions/compute-tracks/resource";
 
 /*== SCHEMA ===============================================================
 Defines a "Location01" database table. The authorization rule below
@@ -100,6 +101,12 @@ const schema = a.schema({
       value: a.float(),
       numpoint: a.integer(),
     })
+    .authorization((allow) => [allow.publicApiKey()]),
+
+  computeTracks: a
+    .mutation()
+    .returns(a.json())
+    .handler(a.handler.function(computeTracks))
     .authorization((allow) => [allow.publicApiKey()]),
 });
 
