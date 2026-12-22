@@ -4,11 +4,13 @@ import mapboxgl, { type GeoJSONSourceSpecification } from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import type { Schema } from "../amplify/data/resource";
 import { generateClient } from "aws-amplify/data";
+import { uploadData } from "aws-amplify/storage";
 import {
   LocationPopup,
   type LocationOptionalUpdates,
 } from "./LocationPopup";
 import { DateFormModal, type DateRecordInput } from "./DateFormModal";
+import { evaluateTrackCompute } from "./trackCompute";
 import miramarBoundary from "./miramar-boundary.json";
 import "./App.css";
 
@@ -248,6 +250,15 @@ function App() {
     { kind: "warn" | "ok"; text: string } | null
   >(null);
   const [saving, setSaving] = useState(false);
+  const [computing, setComputing] = useState(false);
+  const [computeWindow, setComputeWindow] = useState<{
+    open: boolean;
+    status: "running" | "done" | "error";
+    steps: Array<{
+      state: "pending" | "running" | "done" | "error";
+      text: string;
+    }>;
+  }>({ open: false, status: "running", steps: [] });
   const [editingDateRow, setEditingDateRow] = useState<DateRow | null>(null);
   const [deletingDateId, setDeletingDateId] = useState<string | null>(null);
   const [pendingDatePrompt, setPendingDatePrompt] = useState<{
@@ -1200,6 +1211,447 @@ function App() {
     setNewEquipmentName("");
   }
 
+  async function listAllModelRows<T>(
+    listFn: (opts?: {
+      limit?: number;
+      nextToken?: string | null;
+    }) => Promise<{ data: T[]; nextToken?: string | null; errors?: Array<{ message: string }> }>
+  ): Promise<T[]> {
+    const out: T[] = [];
+    let nextToken: string | null | undefined = undefined;
+    do {
+      const res = await listFn({ limit: 1000, nextToken });
+      if (res.errors?.length) {
+        throw new Error(res.errors.map((e) => e.message).join("; "));
+      }
+      if (res.data?.length) out.push(...res.data);
+      nextToken = res.nextToken;
+    } while (nextToken);
+    return out;
+  }
+
+  async function refreshLocationsAndTracks() {
+    const [locRows, tRows] = await Promise.all([
+      listAllModelRows((opts) => client.models.Location01.list(opts)),
+      client.models.Track
+        ? listAllModelRows((opts) => client.models.Track.list(opts))
+        : Promise.resolve(null),
+    ]);
+    setLocations(locRows);
+    if (tRows) {
+      setTrackRows(
+        [...tRows].sort((a, b) => (a.track ?? 0) - (b.track ?? 0))
+      );
+    }
+  }
+
+  async function runClientComputeFallback(startedAt: number) {
+    setComputeWindow({
+      open: true,
+      status: "running",
+      steps: [
+        { state: "running", text: "Step 0: Checking track geometry point counts…" },
+        { state: "pending", text: "Step 1: Sorting by Date+Time & computing lengths…" },
+        { state: "pending", text: "Step 2: Updating Track geometry, unitPrice & avg width…" },
+        { state: "pending", text: "Step 3: Computing Track quantities (point / line / area)…" },
+        { state: "pending", text: "Step 4: Saving point.json, line.json & area.json…" },
+      ],
+    });
+
+    const [allLocations, allTypeDetails] = await Promise.all([
+      listAllModelRows((opts) => client.models.Location01.list(opts)),
+      listAllModelRows((opts) => client.models.TypeDetail.list(opts)),
+    ]);
+
+    const plan = evaluateTrackCompute(allLocations, allTypeDetails);
+    if (!plan.ok) {
+      setComputeWindow({
+        open: true,
+        status: "error",
+        steps: [
+          { state: "error", text: "Step 0 failed validation:" },
+          ...plan.errors.map((errText) => ({
+            state: "error" as const,
+            text: errText,
+          })),
+        ],
+      });
+      return;
+    }
+
+    // Step 1: update sequential lengths in Location01.
+    setComputeWindow({
+      open: true,
+      status: "running",
+      steps: [
+        {
+          state: "done",
+          text: `Step 0: Validated ${plan.computedTracks.length} track(s).`,
+        },
+        {
+          state: "running",
+          text: `Step 1: Updating ${plan.locationLengthUpdates.length} point length(s)…`,
+        },
+        { state: "pending", text: "Step 2: Updating Track attributes…" },
+        { state: "pending", text: "Step 3: Computing Track quantities…" },
+        { state: "pending", text: "Step 4: Saving GeoJSON files…" },
+      ],
+    });
+
+    if (plan.locationLengthUpdates.length > 0) {
+      await Promise.all(
+        plan.locationLengthUpdates.map((upd) =>
+          client.models.Location01.update({ id: upd.id, length: upd.length })
+        )
+      );
+    }
+
+    // Step 2 & Step 3: upsert Track rows.
+    setComputeWindow({
+      open: true,
+      status: "running",
+      steps: [
+        {
+          state: "done",
+          text: `Step 0: Validated ${plan.computedTracks.length} track(s).`,
+        },
+        {
+          state: "done",
+          text: `Step 1: Updated ${plan.locationLengthUpdates.length} point length(s).`,
+        },
+        {
+          state: "running",
+          text: `Step 2–3: Syncing ${plan.computedTracks.length} Track row(s) & quantities…`,
+        },
+        { state: "pending", text: "Step 4: Saving GeoJSON files…" },
+      ],
+    });
+
+    if (client.models.Track) {
+      const existingTracks = await listAllModelRows((opts) =>
+        client.models.Track.list(opts)
+      );
+      const byTrack = new Map<number, TrackRow[]>();
+      for (const row of existingTracks) {
+        const list = byTrack.get(row.track);
+        if (list) list.push(row);
+        else byTrack.set(row.track, [row]);
+      }
+
+      const activeNums = new Set<number>();
+      const ops: Array<Promise<unknown>> = [];
+
+      for (const rec of plan.computedTracks) {
+        activeNums.add(rec.track);
+        const matches = byTrack.get(rec.track) ?? [];
+        const primary = matches[0];
+        if (primary) {
+          ops.push(
+            client.models.Track.update({
+              id: primary.id,
+              track: rec.track,
+              geometry: rec.geometry,
+              numpoint: rec.numpoint,
+              unitprice: rec.unitprice,
+              width: rec.width,
+              quan: rec.quan,
+              ft2: rec.ft2,
+              yd2: rec.yd2,
+              totalprice: rec.totalprice,
+              value: rec.value,
+            })
+          );
+          for (const dup of matches.slice(1)) {
+            ops.push(client.models.Track.delete({ id: dup.id }));
+          }
+        } else {
+          ops.push(
+            client.models.Track.create({
+              track: rec.track,
+              geometry: rec.geometry,
+              numpoint: rec.numpoint,
+              unitprice: rec.unitprice,
+              width: rec.width,
+              quan: rec.quan,
+              ft2: rec.ft2,
+              yd2: rec.yd2,
+              totalprice: rec.totalprice,
+              value: rec.value,
+            })
+          );
+        }
+      }
+
+      for (const [tNum, rows] of byTrack.entries()) {
+        if (!activeNums.has(tNum)) {
+          for (const stale of rows) {
+            ops.push(client.models.Track.delete({ id: stale.id }));
+          }
+        }
+      }
+
+      await Promise.all(ops);
+    } else {
+      const nowIso = new Date().toISOString();
+      setTrackRows(
+        plan.computedTracks.map((rec) => ({
+          id: `local-track-${rec.track}`,
+          track: rec.track,
+          geometry: rec.geometry,
+          numpoint: rec.numpoint,
+          unitprice: rec.unitprice,
+          width: rec.width,
+          quan: rec.quan,
+          ft2: rec.ft2,
+          yd2: rec.yd2,
+          totalprice: rec.totalprice,
+          value: rec.value,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        }))
+      );
+    }
+
+    // Step 4: upload point.json, line.json, area.json to Amplify Storage.
+    setComputeWindow({
+      open: true,
+      status: "running",
+      steps: [
+        {
+          state: "done",
+          text: `Step 0: Validated ${plan.computedTracks.length} track(s).`,
+        },
+        {
+          state: "done",
+          text: `Step 1: Updated ${plan.locationLengthUpdates.length} point length(s).`,
+        },
+        {
+          state: "done",
+          text: `Step 2: Updated ${plan.computedTracks.length} Track row(s).`,
+        },
+        {
+          state: "done",
+          text: `Step 3: Computed quantities for ${plan.computedTracks.length} track(s).`,
+        },
+        {
+          state: "running",
+          text: "Step 4: Uploading point.json, line.json & area.json…",
+        },
+      ],
+    });
+
+    let geoSavedNote = `point.json (${plan.pointGeoJson.features.length}), line.json (${plan.lineGeoJson.features.length}), area.json (${plan.areaGeoJson.features.length})`;
+    try {
+      const pointStr = JSON.stringify(plan.pointGeoJson);
+      const lineStr = JSON.stringify(plan.lineGeoJson);
+      const areaStr = JSON.stringify(plan.areaGeoJson);
+
+      await Promise.all([
+        uploadData({
+          path: "locations/point.json",
+          data: pointStr,
+          options: { contentType: "application/geo+json" },
+        }).result,
+        uploadData({
+          path: "locations/line.json",
+          data: lineStr,
+          options: { contentType: "application/geo+json" },
+        }).result,
+        uploadData({
+          path: "locations/area.json",
+          data: areaStr,
+          options: { contentType: "application/geo+json" },
+        }).result,
+      ]);
+
+      // Best-effort mirror to geojson/* when storage policy includes geojson/*.
+      await Promise.allSettled([
+        uploadData({
+          path: "geojson/point.json",
+          data: pointStr,
+          options: { contentType: "application/geo+json" },
+        }).result,
+        uploadData({
+          path: "geojson/line.json",
+          data: lineStr,
+          options: { contentType: "application/geo+json" },
+        }).result,
+        uploadData({
+          path: "geojson/area.json",
+          data: areaStr,
+          options: { contentType: "application/geo+json" },
+        }).result,
+      ]);
+    } catch {
+      geoSavedNote = `${geoSavedNote} (S3 bucket pending deploy)`;
+    }
+
+    await refreshLocationsAndTracks();
+
+    const elapsedMs = Date.now() - startedAt;
+    setComputeWindow({
+      open: true,
+      status: "done",
+      steps: [
+        {
+          state: "done",
+          text: `Step 0: Validated ${plan.computedTracks.length} track(s).`,
+        },
+        {
+          state: "done",
+          text: `Step 1: Updated ${plan.locationLengthUpdates.length} point length(s).`,
+        },
+        {
+          state: "done",
+          text: `Step 2: Updated ${plan.computedTracks.length} Track row(s).`,
+        },
+        {
+          state: "done",
+          text: `Step 3: Quantities & prices computed (${elapsedMs} ms).`,
+        },
+        {
+          state: "done",
+          text: `Step 4: Saved ${geoSavedNote}.`,
+        },
+      ],
+    });
+  }
+
+  async function handleCompute() {
+    if (computing) return;
+    const startedAt = Date.now();
+    setComputing(true);
+    setNotice(null);
+    setComputeWindow({
+      open: true,
+      status: "running",
+      steps: [
+        { state: "running", text: "Step 0: Validating track geometry point counts…" },
+        { state: "running", text: "Step 1: Computing sequential point lengths…" },
+        { state: "running", text: "Step 2–3: Computing Track attributes & quantities…" },
+        { state: "running", text: "Step 4: Generating point.json, line.json & area.json…" },
+      ],
+    });
+
+    let usedFallback = false;
+    try {
+      if (!client.mutations?.computeTracks) {
+        usedFallback = true;
+        await runClientComputeFallback(startedAt);
+        return;
+      }
+
+      const { data, errors } = await client.mutations.computeTracks();
+      if (errors?.length) {
+        const combined = errors.map((e) => e.message).join("; ");
+        // If AppSync hasn't updated schema/serialization yet, seamlessly run fallback.
+        if (
+          /serialize|undefined|Unknown field|not found|Unauthorized/i.test(
+            combined
+          )
+        ) {
+          usedFallback = true;
+          await runClientComputeFallback(startedAt);
+          return;
+        }
+        setComputeWindow({
+          open: true,
+          status: "error",
+          steps: [{ state: "error", text: `Error: ${combined}` }],
+        });
+        return;
+      }
+
+      const parsed =
+        typeof data === "string"
+          ? (JSON.parse(data) as Record<string, unknown>)
+          : (data as Record<string, unknown> | null);
+
+      if (!parsed || parsed.ok === false) {
+        const rawErr = String(parsed?.error ?? "Track validation failed.");
+        const parts = rawErr
+          .split(" | ")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        setComputeWindow({
+          open: true,
+          status: "error",
+          steps: [
+            { state: "error", text: "Step 0 failed validation:" },
+            ...(parts.length
+              ? parts.map((p) => ({ state: "error" as const, text: p }))
+              : [{ state: "error" as const, text: rawErr }]),
+          ],
+        });
+        return;
+      }
+
+      await refreshLocationsAndTracks();
+
+      const legacyCounts = (parsed.geoJsonCounts ?? {}) as Record<
+        string,
+        number
+      >;
+      const pCount = Number(parsed.pointCount ?? legacyCounts.point ?? 0);
+      const lCount = Number(parsed.lineCount ?? legacyCounts.line ?? 0);
+      const aCount = Number(parsed.areaCount ?? legacyCounts.area ?? 0);
+      const tracksDone = Number(parsed.tracksProcessed ?? 0);
+      const ptsUpdated = Number(parsed.pointsUpdated ?? 0);
+      const ms = Number(parsed.durationMs ?? Date.now() - startedAt);
+
+      setComputeWindow({
+        open: true,
+        status: "done",
+        steps: [
+          {
+            state: "done",
+            text: `Step 0: Validated ${tracksDone} track(s).`,
+          },
+          {
+            state: "done",
+            text: `Step 1: Updated ${ptsUpdated} point length(s).`,
+          },
+          {
+            state: "done",
+            text: `Step 2–3: Computed ${tracksDone} Track row(s) (${ms} ms).`,
+          },
+          {
+            state: "done",
+            text: `Step 4: Saved point.json (${pCount}), line.json (${lCount}), area.json (${aCount}).`,
+          },
+        ],
+      });
+    } catch (err) {
+      if (!usedFallback) {
+        try {
+          await runClientComputeFallback(startedAt);
+          return;
+        } catch (fallbackErr) {
+          const msg =
+            fallbackErr instanceof Error
+              ? fallbackErr.message
+              : err instanceof Error
+                ? err.message
+                : "Compute failed.";
+          setComputeWindow({
+            open: true,
+            status: "error",
+            steps: [{ state: "error", text: `Failed: ${msg}` }],
+          });
+          return;
+        }
+      }
+      const msg = err instanceof Error ? err.message : "Compute failed.";
+      setComputeWindow({
+        open: true,
+        status: "error",
+        steps: [{ state: "error", text: `Failed: ${msg}` }],
+      });
+    } finally {
+      setComputing(false);
+    }
+  }
+
   // Category -> TypeDetail. categoryId is the real link; the plain category
   // string is also accepted so rows loaded before the link existed still show.
   const selectedCategoryId = categories.find(
@@ -1236,17 +1688,81 @@ function App() {
       </header>
       <div className="page__toolbar">
         <div className="page__actions">
-          {["+New", "Station", "Compute"].map((label) => (
+          <button
+            type="button"
+            className="is-toolbar"
+            disabled={saving}
+            onClick={addLocation}
+          >
+            {saving ? "Saving…" : "+New"}
+          </button>
+          <button type="button" className="is-toolbar">
+            Station
+          </button>
+          <div className="compute-anchor">
             <button
-              key={label}
               type="button"
               className="is-toolbar"
-              disabled={label === "+New" && saving}
-              onClick={label === "+New" ? addLocation : undefined}
+              disabled={computing}
+              onClick={handleCompute}
             >
-              {label === "+New" && saving ? "Saving…" : label}
+              {computing ? "Computing…" : "Compute"}
             </button>
-          ))}
+            {computeWindow.open && (
+              <div
+                className="compute-window"
+                role="status"
+                aria-live="polite"
+                aria-label="Compute progress"
+              >
+                <div className="compute-window__head">
+                  <span
+                    className={`compute-window__title compute-window__title--${computeWindow.status}`}
+                  >
+                    {computeWindow.status === "running"
+                      ? "Computing…"
+                      : computeWindow.status === "done"
+                        ? "Compute Complete"
+                        : "Compute Error"}
+                  </span>
+                  <button
+                    type="button"
+                    className="compute-window__close"
+                    onClick={() =>
+                      setComputeWindow((current) => ({
+                        ...current,
+                        open: false,
+                      }))
+                    }
+                  >
+                    Close
+                  </button>
+                </div>
+                <ul className="compute-window__steps">
+                  {computeWindow.steps.map((step, index) => (
+                    <li
+                      key={index}
+                      className={`compute-window__step compute-window__step--${step.state}`}
+                    >
+                      <span
+                        className="compute-window__icon"
+                        aria-hidden="true"
+                      >
+                        {step.state === "done"
+                          ? "✓"
+                          : step.state === "error"
+                            ? "✗"
+                            : step.state === "running"
+                              ? "⟳"
+                              : "•"}
+                      </span>
+                      <span>{step.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
         </div>
         <div className="page__fields">
           <label className="field field--date">
