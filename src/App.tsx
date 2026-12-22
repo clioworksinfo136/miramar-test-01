@@ -1388,7 +1388,7 @@ function App() {
           className={`page__tab${activeTab === "track" ? " is-active" : ""}`}
           onClick={() => setActiveTab("track")}
         >
-          track
+          Track
         </button>
       </div>
     </>
