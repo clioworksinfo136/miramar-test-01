@@ -82,6 +82,38 @@ type DateRow = Schema["Date"]["type"];
 type EquipmentRow = Schema["Equipment"]["type"];
 type TrackRow = Schema["Track"]["type"];
 
+function sortTrackRows(rows: TrackRow[]): TrackRow[] {
+  return [...rows].sort(
+    (a, b) =>
+      (a.track ?? 0) - (b.track ?? 0) || (a.id ?? "").localeCompare(b.id ?? "")
+  );
+}
+
+function areTrackRowsEqual(a: TrackRow[], b: TrackRow[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const r1 = a[i];
+    const r2 = b[i];
+    if (
+      r1.id !== r2.id ||
+      r1.track !== r2.track ||
+      r1.geometry !== r2.geometry ||
+      r1.ft2 !== r2.ft2 ||
+      r1.yd2 !== r2.yd2 ||
+      r1.unitprice !== r2.unitprice ||
+      r1.totalprice !== r2.totalprice ||
+      r1.quan !== r2.quan ||
+      r1.width !== r2.width ||
+      r1.value !== r2.value ||
+      r1.numpoint !== r2.numpoint ||
+      r1.updatedAt !== r2.updatedAt
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** Great-circle distance between two points, in feet. */
 function distanceFeet(
   a: { lat: number; lng: number },
@@ -737,32 +769,120 @@ function App() {
     };
   }, []);
 
-  // Track table rows for the track tab.
+  // Keep Track table rows continuously live with AppSync subscriptions,
+  // tab-switch/focus refresh, and polling (catches direct DynamoDB / Lambda writes).
+  const trackSyncInFlightRef = useRef(false);
+  const trackSyncPendingRef = useRef(false);
+  const syncTrackRows = useCallback(async () => {
+    const trackModel = client.models.Track;
+    if (!trackModel) return;
+    if (trackSyncInFlightRef.current) {
+      trackSyncPendingRef.current = true;
+      return;
+    }
+
+    trackSyncInFlightRef.current = true;
+    try {
+      do {
+        trackSyncPendingRef.current = false;
+        const collected: TrackRow[] = [];
+        let nextToken: string | null | undefined = undefined;
+        do {
+          const res = await trackModel.list({ limit: 1000, nextToken });
+          if (res.errors?.length) return;
+          if (res.data?.length) collected.push(...res.data);
+          nextToken = res.nextToken;
+        } while (nextToken);
+
+        const sorted = sortTrackRows(collected);
+        setTrackRows((current) =>
+          areTrackRowsEqual(current, sorted) ? current : sorted
+        );
+      } while (trackSyncPendingRef.current);
+    } catch {
+      // Ignore transient network errors; next poll/event will retry.
+    } finally {
+      trackSyncInFlightRef.current = false;
+    }
+  }, []);
+
   useEffect(() => {
     const trackModel = client.models.Track;
     if (!trackModel) return;
 
     let active = true;
-    const load = () =>
-      trackModel.list({ limit: 1000 }).then(({ data }) => {
-        if (!active || !data) return;
-        const rows = [...data].sort((a, b) => (a.track ?? 0) - (b.track ?? 0));
-        setTrackRows(rows);
-      });
 
-    load();
+    const upsertTrack = (item: TrackRow) => {
+      if (!active || !item?.id) return;
+      setTrackRows((current) => {
+        const idx = current.findIndex((row) => row.id === item.id);
+        const next =
+          idx === -1
+            ? [...current, item]
+            : current.map((row, i) => (i === idx ? item : row));
+        return sortTrackRows(next);
+      });
+      void syncTrackRows();
+    };
+
+    const removeTrack = (item: TrackRow) => {
+      if (!active || !item?.id) return;
+      setTrackRows((current) => current.filter((row) => row.id !== item.id));
+      void syncTrackRows();
+    };
+
+    void syncTrackRows();
 
     const subscriptions = [
-      trackModel.onCreate().subscribe({ next: () => load() }),
-      trackModel.onUpdate().subscribe({ next: () => load() }),
-      trackModel.onDelete().subscribe({ next: () => load() }),
+      trackModel.onCreate().subscribe({
+        next: upsertTrack,
+        error: () => undefined,
+      }),
+      trackModel.onUpdate().subscribe({
+        next: upsertTrack,
+        error: () => undefined,
+      }),
+      trackModel.onDelete().subscribe({
+        next: removeTrack,
+        error: () => undefined,
+      }),
     ];
+
+    const handleWake = () => {
+      if (document.visibilityState === "visible") {
+        void syncTrackRows();
+      }
+    };
+
+    window.addEventListener("focus", handleWake);
+    window.addEventListener("online", handleWake);
+    document.addEventListener("visibilitychange", handleWake);
 
     return () => {
       active = false;
       subscriptions.forEach((item) => item.unsubscribe());
+      window.removeEventListener("focus", handleWake);
+      window.removeEventListener("online", handleWake);
+      document.removeEventListener("visibilitychange", handleWake);
     };
-  }, []);
+  }, [syncTrackRows]);
+
+  useEffect(() => {
+    if (!client.models.Track) return;
+
+    if (activeTab === "track") {
+      void syncTrackRows();
+    }
+
+    const intervalMs = activeTab === "track" ? 2500 : 10000;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void syncTrackRows();
+      }
+    }, intervalMs);
+
+    return () => window.clearInterval(timer);
+  }, [activeTab, syncTrackRows]);
 
   // Feed the Location01 layer. Rows without coordinates are left out rather
   // than drawn at (0, 0) in the Gulf of Guinea.
@@ -1231,18 +1351,11 @@ function App() {
   }
 
   async function refreshLocationsAndTracks() {
-    const [locRows, tRows] = await Promise.all([
+    const [locRows] = await Promise.all([
       listAllModelRows((opts) => client.models.Location01.list(opts)),
-      client.models.Track
-        ? listAllModelRows((opts) => client.models.Track.list(opts))
-        : Promise.resolve(null),
+      syncTrackRows(),
     ]);
     setLocations(locRows);
-    if (tRows) {
-      setTrackRows(
-        [...tRows].sort((a, b) => (a.track ?? 0) - (b.track ?? 0))
-      );
-    }
   }
 
   async function runClientComputeFallback(startedAt: number) {
