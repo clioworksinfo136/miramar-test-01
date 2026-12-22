@@ -19,6 +19,7 @@ import {
   normalizeTrackGeometry,
 } from "./trackCompute";
 import miramarBoundary from "./miramar-boundary.json";
+import centerline from "./centerline.json";
 import "./App.css";
 
 const client = generateClient<Schema>();
@@ -75,6 +76,8 @@ function colorForCategory(category?: string | null): string {
 }
 
 const BOUNDARY_LAYER = "miramar-boundary-line";
+const CENTERLINE_SOURCE = "centerline";
+const CENTERLINE_LAYER = "centerline-line";
 const LOCATION_SOURCE = "location01";
 const LOCATION_LAYER = "location01-points";
 const RULER_SOURCE = "ruler-measure";
@@ -808,6 +811,26 @@ function App() {
             "line-color": "#7551c2",
             "line-width": 2.5,
             "line-dasharray": [3, 2],
+          },
+        });
+      }
+
+      // The surveyed alignment, drawn under the points so a pin is never
+      // hidden by it.
+      if (!map.getSource(CENTERLINE_SOURCE)) {
+        map.addSource(CENTERLINE_SOURCE, {
+          type: "geojson",
+          data: centerline as GeoJSONSourceSpecification["data"],
+        });
+        map.addLayer({
+          id: CENTERLINE_LAYER,
+          type: "line",
+          source: CENTERLINE_SOURCE,
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": "#6b7280",
+            "line-width": 2.5,
+            "line-dasharray": [4, 2],
           },
         });
       }
