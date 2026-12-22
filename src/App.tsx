@@ -13,7 +13,10 @@ import { DateFormModal, type DateRecordInput } from "./DateFormModal";
 import {
   type ComputedTrackRecord,
   type TrackComputePlan,
+  type TrackGeometryKind,
   evaluateTrackCompute,
+  extractRawGeometry,
+  normalizeTrackGeometry,
 } from "./trackCompute";
 import miramarBoundary from "./miramar-boundary.json";
 import "./App.css";
@@ -290,6 +293,45 @@ async function listAllLiveGraphqlRows<T>(
   return out;
 }
 
+/** The geometry a TypeDetail row resolves to, read as the compute reads it. */
+function geometryOfType(row?: TypeDetailRow | null): TrackGeometryKind | null {
+  if (!row) return null;
+  return normalizeTrackGeometry(
+    extractRawGeometry(row as unknown as Record<string, unknown>)
+  );
+}
+
+/**
+ * Whether the Date table already holds this date. DynamoDB applies the
+ * filter after the page limit, so a small limit searches only the first
+ * rows and calls a date that is there missing: page until it is found.
+ */
+async function dateRecordExists(
+  date: string
+): Promise<{ exists: boolean; error?: string }> {
+  let nextToken: string | null | undefined = undefined;
+  do {
+    const res: {
+      data: Array<{ id: string }> | null;
+      nextToken?: string | null;
+      errors?: Array<{ message: string }>;
+    } = await client.models.Date.list({
+      filter: { date: { eq: date } },
+      limit: 1000,
+      nextToken,
+    });
+    if (res.errors?.length) {
+      return {
+        exists: false,
+        error: res.errors.map((e) => e.message).join("; "),
+      };
+    }
+    if (res.data?.length) return { exists: true };
+    nextToken = res.nextToken;
+  } while (nextToken);
+  return { exists: false };
+}
+
 /** Great-circle distance between two points, in feet. */
 function distanceFeet(
   a: { lat: number; lng: number },
@@ -453,6 +495,7 @@ function App() {
     track: "0",
     category: "",
     typeId: "",
+    width: "",
   });
   const [notice, setNotice] = useState<
     { kind: "warn" | "ok"; text: string } | null
@@ -477,6 +520,7 @@ function App() {
     lng: number;
     time: string | undefined;
     category: string;
+    width: number | null;
   } | null>(null);
 
   // Create the map once.
@@ -1311,6 +1355,7 @@ function App() {
     chosenType: string;
     lat: number;
     lng: number;
+    width: number | null;
   }) {
     setSaving(true);
     setNotice(null);
@@ -1320,6 +1365,7 @@ function App() {
       track: payload.track,
       category: payload.category,
       type: payload.chosenType,
+      width: payload.width,
       // Replaced below by the distance from the previous point in the track.
       length: 0,
       lat: payload.lat,
@@ -1368,6 +1414,32 @@ function App() {
       return;
     }
 
+    // A line track is measured as a strip, so its area columns are the run
+    // length times this width; without one they compute as zero.
+    const typeGeometry = geometryOfType(selectedType);
+    const rawWidth = entry.width.trim();
+    const parsedWidth = rawWidth === "" ? null : Number(rawWidth);
+
+    if (typeGeometry === "line") {
+      if (rawWidth === "") {
+        setNotice({
+          kind: "warn",
+          text: "Fill in Width first: a line type needs one.",
+        });
+        return;
+      }
+      if (!Number.isFinite(parsedWidth) || (parsedWidth as number) <= 0) {
+        setNotice({
+          kind: "warn",
+          text: "Width must be a number greater than 0.",
+        });
+        return;
+      }
+    } else if (rawWidth !== "" && !Number.isFinite(parsedWidth)) {
+      setNotice({ kind: "warn", text: "Width must be a number." });
+      return;
+    }
+
     const chosenType = typeLabel(selectedType!);
     const exemptCategories = new Set(["fitting", "valve"]);
     const exemptCategoryIds = new Set(
@@ -1407,6 +1479,7 @@ function App() {
       chosenType,
       lat: point.lat,
       lng: point.lng,
+      width: parsedWidth,
     };
 
     if (!client.models.Date) {
@@ -1414,21 +1487,14 @@ function App() {
       return;
     }
 
-    const { data: existingDates, errors: dateErrors } =
-      await client.models.Date.list({
-        filter: { date: { eq: entry.date } },
-        limit: 1,
-      });
+    const dateLookup = await dateRecordExists(entry.date);
 
-    if (dateErrors?.length) {
-      setNotice({
-        kind: "warn",
-        text: dateErrors.map((e) => e.message).join("; "),
-      });
+    if (dateLookup.error) {
+      setNotice({ kind: "warn", text: dateLookup.error });
       return;
     }
 
-    if (!existingDates?.length) {
+    if (!dateLookup.exists) {
       setPendingDatePrompt(payload);
       return;
     }
@@ -2232,6 +2298,12 @@ function App() {
       )
     : typeDetails;
 
+  // A line type is billed by its run but measured as a strip, so the point
+  // needs a width; point and area types do not, and the box stays hidden.
+  const widthRequired =
+    geometryOfType(typeDetails.find((row) => row.id === entry.typeId)) ===
+    "line";
+
   const header = (
     <>
       <header className="page__header">
@@ -2426,6 +2498,23 @@ function App() {
               ))}
             </select>
           </label>
+          {widthRequired && (
+            <label className="field field--num field--width">
+              Width
+              <input
+                type="number"
+                step="any"
+                min="0"
+                value={entry.width}
+                onChange={(event) =>
+                  setEntry((current) => ({
+                    ...current,
+                    width: event.target.value,
+                  }))
+                }
+              />
+            </label>
+          )}
         </div>
         {notice && (
           <p className={`page__notice page__notice--${notice.kind}`}>
