@@ -19,6 +19,8 @@ import {
   normalizeTrackGeometry,
 } from "./trackCompute";
 import miramarBoundary from "./miramar-boundary.json";
+import centerline from "./centerline.json";
+import pipeNetwork from "./pipe.json";
 import "./App.css";
 
 const client = generateClient<Schema>();
@@ -75,17 +77,10 @@ function colorForCategory(category?: string | null): string {
 }
 
 const BOUNDARY_LAYER = "miramar-boundary-line";
-
-// The pipe and its centreline, uploaded to Mapbox Studio from CAD and served
-// as vector tiles. Each tileset holds one layer, named after the upload.
-const PIPE_SOURCE = "miramar-pipe-tiles";
-const PIPE_LAYER = "miramar-pipe-tiles-line";
-const PIPE_TILESET = "mapbox://qiaoxin136.x3tsnw";
-const PIPE_SOURCE_LAYER = "miramar-pipe.zip-shwudp";
-const CENTERLINE_SOURCE = "miramar-centerline-tiles";
-const CENTERLINE_LAYER = "miramar-centerline-tiles-line";
-const CENTERLINE_TILESET = "mapbox://qiaoxin136.4l1v8m";
-const CENTERLINE_SOURCE_LAYER = "miramar-centerline.zip-p2fs3q";
+const PIPE_SOURCE = "pipe-network";
+const PIPE_LAYER = "pipe-network-line";
+const CENTERLINE_SOURCE = "centerline";
+const CENTERLINE_LAYER = "centerline-line";
 const LOCATION_SOURCE = "location01";
 const LOCATION_LAYER = "location01-points";
 const RULER_SOURCE = "ruler-measure";
@@ -828,34 +823,40 @@ function App() {
       }
 
       // The pipe, then its centreline over the top. The two share the same
-      // ground, so the thin dash is drawn last and reads as ticks along the
-      // green rather than vanishing underneath it. Both sit below the points.
+      // ground - the centreline runs down the middle of the pipe - so the
+      // thin dash is drawn last, reading as ticks along the green rather
+      // than vanishing underneath it. Both sit below the points.
+      //
+      // CAD draws each pipe run three times, a centreline and the two walls
+      // either side, so only the run's own centreline is drawn; the walls
+      // stay in the source, their separation being the pipe's width.
       if (!map.getSource(PIPE_SOURCE)) {
-        map.addSource(PIPE_SOURCE, { type: "vector", url: PIPE_TILESET });
+        map.addSource(PIPE_SOURCE, {
+          type: "geojson",
+          data: pipeNetwork as GeoJSONSourceSpecification["data"],
+        });
         map.addLayer({
           id: PIPE_LAYER,
           type: "line",
           source: PIPE_SOURCE,
-          "source-layer": PIPE_SOURCE_LAYER,
-          // CAD draws each run three times: its centreline and the two walls
-          // either side. Only the run itself is drawn, or the three smear
-          // into a band several times the pipe's width.
-          filter: ["==", ["get", "Linetype"], "CENTER2"],
+          filter: ["==", ["get", "role"], "centerline"],
           layout: { "line-join": "round", "line-cap": "round" },
-          paint: { "line-color": "#1b5e20", "line-width": 3 },
+          paint: {
+            "line-color": "#1b5e20",
+            "line-width": 3,
+          },
         });
       }
 
       if (!map.getSource(CENTERLINE_SOURCE)) {
         map.addSource(CENTERLINE_SOURCE, {
-          type: "vector",
-          url: CENTERLINE_TILESET,
+          type: "geojson",
+          data: centerline as GeoJSONSourceSpecification["data"],
         });
         map.addLayer({
           id: CENTERLINE_LAYER,
           type: "line",
           source: CENTERLINE_SOURCE,
-          "source-layer": CENTERLINE_SOURCE_LAYER,
           layout: { "line-join": "round", "line-cap": "round" },
           paint: {
             "line-color": "#d1d5db",
