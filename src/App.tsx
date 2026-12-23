@@ -77,8 +77,8 @@ function colorForCategory(category?: string | null): string {
 const BOUNDARY_LAYER = "miramar-boundary-line";
 
 // The CAD drawing's layers, uploaded to Mapbox Studio and served as vector
-// tiles: the two centrelines, the water valves, the station lines and the
-// water fittings. Each tileset holds one layer, named after the upload.
+// tiles: the two centrelines, the water valves, the station lines and
+// points, and the water fittings. Each tileset holds one layer, named after the upload.
 // Every feature is drawn: no filter. All sit below the survey points, so a
 // point is never hidden.
 const CENTERLINE_SOURCE = "miramar-centerline-tiles";
@@ -93,6 +93,10 @@ const VALVE_SOURCE = "miramar-water-valve-tiles";
 const VALVE_LAYER = "miramar-water-valve-tiles-line";
 const VALVE_TILESET = "mapbox://qiaoxin136.t4k2ni";
 const VALVE_SOURCE_LAYER = "miramar-water-valve.zip-ojie0z";
+const STATION_POINT_SOURCE = "miramar-station-point-tiles";
+const STATION_POINT_LAYER = "miramar-station-point-tiles-circle";
+const STATION_POINT_TILESET = "mapbox://qiaoxin136.vssf6u";
+const STATION_POINT_SOURCE_LAYER = "miramar-station-point.zip-592np0";
 const STATION_SOURCE = "miramar-station-tiles";
 const STATION_LAYER = "miramar-station-tiles-line";
 /** Invisible and wide, so a 1px station line can actually be hovered. */
@@ -906,6 +910,26 @@ function App() {
           "source-layer": FITTING_SOURCE_LAYER,
           layout: { "line-join": "round", "line-cap": "round" },
           paint: { "line-color": "#7eb6e8", "line-width": 1 },
+        });
+      }
+
+      if (!map.getSource(STATION_POINT_SOURCE)) {
+        map.addSource(STATION_POINT_SOURCE, {
+          type: "vector",
+          url: STATION_POINT_TILESET,
+        });
+        // Hollow, so the line it marks still shows through the middle.
+        map.addLayer({
+          id: STATION_POINT_LAYER,
+          type: "circle",
+          source: STATION_POINT_SOURCE,
+          "source-layer": STATION_POINT_SOURCE_LAYER,
+          paint: {
+            "circle-radius": 1,
+            "circle-opacity": 0,
+            "circle-stroke-color": "#7eb6e8",
+            "circle-stroke-width": 1,
+          },
         });
       }
 
