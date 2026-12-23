@@ -77,10 +77,10 @@ function colorForCategory(category?: string | null): string {
 }
 
 const BOUNDARY_LAYER = "miramar-boundary-line";
-const CENTERLINE_SOURCE = "centerline";
-const CENTERLINE_LAYER = "centerline-line";
 const PIPE_SOURCE = "pipe-network";
 const PIPE_LAYER = "pipe-network-line";
+const CENTERLINE_SOURCE = "centerline";
+const CENTERLINE_LAYER = "centerline-line";
 const LOCATION_SOURCE = "location01";
 const LOCATION_LAYER = "location01-points";
 const RULER_SOURCE = "ruler-measure";
@@ -818,30 +818,14 @@ function App() {
         });
       }
 
-      // The surveyed alignment, drawn under the points so a pin is never
-      // hidden by it.
-      if (!map.getSource(CENTERLINE_SOURCE)) {
-        map.addSource(CENTERLINE_SOURCE, {
-          type: "geojson",
-          data: centerline as GeoJSONSourceSpecification["data"],
-        });
-        map.addLayer({
-          id: CENTERLINE_LAYER,
-          type: "line",
-          source: CENTERLINE_SOURCE,
-          layout: { "line-join": "round", "line-cap": "round" },
-          paint: {
-            "line-color": "#6b7280",
-            "line-width": 2.5,
-            "line-dasharray": [4, 2],
-          },
-        });
-      }
-
-      // The pipe runs over the alignment, and under the points. CAD draws
-      // each run three times - a centreline and the two walls either side -
-      // so only the centreline is drawn, as one thick line; the walls are in
-      // the source should they ever be wanted.
+      // The pipe, then its centreline over the top. The two share the same
+      // ground - the centreline runs down the middle of the pipe - so the
+      // thin dash is drawn last, reading as ticks along the green rather
+      // than vanishing underneath it. Both sit below the points.
+      //
+      // CAD draws each pipe run three times, a centreline and the two walls
+      // either side, so only the run's own centreline is drawn; the walls
+      // stay in the source, their separation being the pipe's width.
       if (!map.getSource(PIPE_SOURCE)) {
         map.addSource(PIPE_SOURCE, {
           type: "geojson",
@@ -855,7 +839,25 @@ function App() {
           layout: { "line-join": "round", "line-cap": "round" },
           paint: {
             "line-color": "#1b5e20",
-            "line-width": 5,
+            "line-width": 3,
+          },
+        });
+      }
+
+      if (!map.getSource(CENTERLINE_SOURCE)) {
+        map.addSource(CENTERLINE_SOURCE, {
+          type: "geojson",
+          data: centerline as GeoJSONSourceSpecification["data"],
+        });
+        map.addLayer({
+          id: CENTERLINE_LAYER,
+          type: "line",
+          source: CENTERLINE_SOURCE,
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": "#d1d5db",
+            "line-width": 1,
+            "line-dasharray": [3, 3],
           },
         });
       }
