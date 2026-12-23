@@ -75,6 +75,13 @@ function colorForCategory(category?: string | null): string {
 }
 
 const BOUNDARY_LAYER = "miramar-boundary-line";
+
+// The pipe, uploaded to Mapbox Studio from CAD and served as vector tiles.
+// The tileset holds one layer, named after the upload.
+const PIPE_SOURCE = "miramar-pipe-tiles";
+const PIPE_LAYER = "miramar-pipe-tiles-line";
+const PIPE_TILESET = "mapbox://qiaoxin136.x3tsnw";
+const PIPE_SOURCE_LAYER = "miramar-pipe.zip-shwudp";
 const LOCATION_SOURCE = "location01";
 const LOCATION_LAYER = "location01-points";
 const RULER_SOURCE = "ruler-measure";
@@ -813,6 +820,19 @@ function App() {
             "line-width": 2.5,
             "line-dasharray": [3, 2],
           },
+        });
+      }
+
+      // Below the survey points, so a point is never hidden by it.
+      if (!map.getSource(PIPE_SOURCE)) {
+        map.addSource(PIPE_SOURCE, { type: "vector", url: PIPE_TILESET });
+        map.addLayer({
+          id: PIPE_LAYER,
+          type: "line",
+          source: PIPE_SOURCE,
+          "source-layer": PIPE_SOURCE_LAYER,
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: { "line-color": "#9ca3af", "line-width": 1 },
         });
       }
 
