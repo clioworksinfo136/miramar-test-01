@@ -656,7 +656,11 @@ function syncRulerSource(
 
 function App() {
   const scrollRootRef = useRef<HTMLDivElement>(null);
-  const syncingScrollRef = useRef(false);
+  /** When the map last moved the scrollbars itself, so the scroll event that
+   *  follows is not read back as the user panning. The browser fires that
+   *  event a frame or more later, which a plain boolean cleared on the next
+   *  frame does not cover. */
+  const programmaticScrollAtRef = useRef(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const pickedMarkerRef = useRef<mapboxgl.Marker | null>(null);
@@ -1046,7 +1050,6 @@ function App() {
     });
 
     const syncScrollbarsFromMap = () => {
-      if (syncingScrollRef.current) return;
       const root = scrollRootRef.current;
       if (!root) return;
       const maxX = root.scrollWidth - root.clientWidth;
@@ -1065,12 +1068,18 @@ function App() {
         Math.max(0, (maxLat - center.lat) / (maxLat - minLat))
       );
 
-      syncingScrollRef.current = true;
-      root.scrollLeft = xRatio * maxX;
-      root.scrollTop = yRatio * maxY;
-      requestAnimationFrame(() => {
-        syncingScrollRef.current = false;
-      });
+      const nextLeft = xRatio * maxX;
+      const nextTop = yRatio * maxY;
+      // Moving a scrollbar by less than a pixel only buys an echo.
+      if (
+        Math.abs(root.scrollLeft - nextLeft) < 1 &&
+        Math.abs(root.scrollTop - nextTop) < 1
+      ) {
+        return;
+      }
+      programmaticScrollAtRef.current = performance.now();
+      root.scrollLeft = nextLeft;
+      root.scrollTop = nextTop;
     };
 
     map.on("move", syncScrollbarsFromMap);
@@ -3003,10 +3012,15 @@ function App() {
   }
 
   function handleMapScroll() {
-    if (syncingScrollRef.current) return;
     const root = scrollRootRef.current;
     const map = mapRef.current;
     if (!root || !map) return;
+    // The map's own scrollbar update, coming back round: left alone, the two
+    // chase each other and a zoom walks the centre off to a corner.
+    if (performance.now() - programmaticScrollAtRef.current < 400) return;
+    // A zoom moves the scrollbars as a side effect; only a settled map is
+    // panned from them.
+    if (map.isMoving() || map.isZooming() || map.isRotating()) return;
 
     const maxX = root.scrollWidth - root.clientWidth;
     const maxY = root.scrollHeight - root.clientHeight;
@@ -3017,9 +3031,8 @@ function App() {
     const lng = minLng + (root.scrollLeft / maxX) * (maxLng - minLng);
     const lat = maxLat - (root.scrollTop / maxY) * (maxLat - minLat);
 
-    syncingScrollRef.current = true;
+    programmaticScrollAtRef.current = performance.now();
     map.jumpTo({ center: [lng, lat] });
-    syncingScrollRef.current = false;
   }
 
   const legendCategories = Array.from(
