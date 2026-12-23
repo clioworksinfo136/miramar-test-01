@@ -76,12 +76,41 @@ function colorForCategory(category?: string | null): string {
 
 const BOUNDARY_LAYER = "miramar-boundary-line";
 
-// The pipe, uploaded to Mapbox Studio from CAD and served as vector tiles.
-// The tileset holds one layer, named after the upload.
+// The CAD drawing's layers, uploaded to Mapbox Studio and served as vector
+// tiles: the centreline, the water valves, the water pipe, the station lines
+// the sanitary force main, the pipe and the water fittings. Each tileset
+// holds one layer, named after the upload. Every feature is drawn: no
+// filter.
+const CENTERLINE_SOURCE = "miramar-centerline-tiles";
+const CENTERLINE_LAYER = "miramar-centerline-tiles-line";
+const CENTERLINE_TILESET = "mapbox://qiaoxin136.cxaqlj";
+const CENTERLINE_SOURCE_LAYER = "miramar-centerline.zip-yrxxgy";
+const VALVE_SOURCE = "miramar-water-valve-tiles";
+const VALVE_LAYER = "miramar-water-valve-tiles-line";
+const VALVE_TILESET = "mapbox://qiaoxin136.t4k2ni";
+const VALVE_SOURCE_LAYER = "miramar-water-valve.zip-ojie0z";
+const WATER_PIPE_SOURCE = "miramar-water-pipe-tiles";
+const WATER_PIPE_LAYER = "miramar-water-pipe-tiles-line";
+const WATER_PIPE_TILESET = "mapbox://qiaoxin136.kv8cte";
+const WATER_PIPE_SOURCE_LAYER = "miramar-water-pipe.zip-02qr62";
+const STATION_SOURCE = "miramar-station-tiles";
+const STATION_LAYER = "miramar-station-tiles-line";
+/** Invisible and wide, so a 1px station line can actually be hovered. */
+const STATION_HIT_LAYER = "miramar-station-tiles-hit";
+const STATION_TILESET = "mapbox://qiaoxin136.r84gb4";
+const STATION_SOURCE_LAYER = "miramar-station-line.zip-ml6q0x";
+const FORCE_MAIN_SOURCE = "miramar-force-main-tiles";
+const FORCE_MAIN_LAYER = "miramar-force-main-tiles-line";
+const FORCE_MAIN_TILESET = "mapbox://qiaoxin136.2wk1ck";
+const FORCE_MAIN_SOURCE_LAYER = "miramar-SSWR-force-pipe.zip-kkjufc";
 const PIPE_SOURCE = "miramar-pipe-tiles";
 const PIPE_LAYER = "miramar-pipe-tiles-line";
-const PIPE_TILESET = "mapbox://qiaoxin136.x3tsnw";
-const PIPE_SOURCE_LAYER = "miramar-pipe.zip-shwudp";
+const PIPE_TILESET = "mapbox://qiaoxin136.pp52zc";
+const PIPE_SOURCE_LAYER = "miramar-pipe.zip-7tj9p0";
+const FITTING_SOURCE = "miramar-water-fitting-tiles";
+const FITTING_LAYER = "miramar-water-fitting-tiles-line";
+const FITTING_TILESET = "mapbox://qiaoxin136.4h5nsd";
+const FITTING_SOURCE_LAYER = "miramar-water-fitting.zip-urq75x";
 const LOCATION_SOURCE = "location01";
 const LOCATION_LAYER = "location01-points";
 const RULER_SOURCE = "ruler-measure";
@@ -823,7 +852,23 @@ function App() {
         });
       }
 
-      // Below the survey points, so a point is never hidden by it.
+      // The pipe first, so the centreline's dash and the valve symbols read
+      // over it. All below the survey points, so a point is never hidden.
+      if (!map.getSource(WATER_PIPE_SOURCE)) {
+        map.addSource(WATER_PIPE_SOURCE, {
+          type: "vector",
+          url: WATER_PIPE_TILESET,
+        });
+        map.addLayer({
+          id: WATER_PIPE_LAYER,
+          type: "line",
+          source: WATER_PIPE_SOURCE,
+          "source-layer": WATER_PIPE_SOURCE_LAYER,
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: { "line-color": "#1b5e20", "line-width": 2 },
+        });
+      }
+
       if (!map.getSource(PIPE_SOURCE)) {
         map.addSource(PIPE_SOURCE, { type: "vector", url: PIPE_TILESET });
         map.addLayer({
@@ -832,7 +877,92 @@ function App() {
           source: PIPE_SOURCE,
           "source-layer": PIPE_SOURCE_LAYER,
           layout: { "line-join": "round", "line-cap": "round" },
-          paint: { "line-color": "#9ca3af", "line-width": 1 },
+          paint: { "line-color": "#1e3a8a", "line-width": 2 },
+        });
+      }
+
+      if (!map.getSource(FORCE_MAIN_SOURCE)) {
+        map.addSource(FORCE_MAIN_SOURCE, {
+          type: "vector",
+          url: FORCE_MAIN_TILESET,
+        });
+        map.addLayer({
+          id: FORCE_MAIN_LAYER,
+          type: "line",
+          source: FORCE_MAIN_SOURCE,
+          "source-layer": FORCE_MAIN_SOURCE_LAYER,
+          layout: { "line-join": "round", "line-cap": "round" },
+          // Its own colour: the force main shares the water pipe's corridor,
+          // and in the same green neither could be told from the other.
+          paint: { "line-color": "#8b1538", "line-width": 2 },
+        });
+      }
+
+      if (!map.getSource(CENTERLINE_SOURCE)) {
+        map.addSource(CENTERLINE_SOURCE, {
+          type: "vector",
+          url: CENTERLINE_TILESET,
+        });
+        map.addLayer({
+          id: CENTERLINE_LAYER,
+          type: "line",
+          source: CENTERLINE_SOURCE,
+          "source-layer": CENTERLINE_SOURCE_LAYER,
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": "#9ca3af",
+            "line-width": 1,
+            "line-dasharray": [3, 3],
+          },
+        });
+      }
+
+      if (!map.getSource(VALVE_SOURCE)) {
+        map.addSource(VALVE_SOURCE, { type: "vector", url: VALVE_TILESET });
+        map.addLayer({
+          id: VALVE_LAYER,
+          type: "line",
+          source: VALVE_SOURCE,
+          "source-layer": VALVE_SOURCE_LAYER,
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: { "line-color": "#7eb6e8", "line-width": 1 },
+        });
+      }
+
+      if (!map.getSource(FITTING_SOURCE)) {
+        map.addSource(FITTING_SOURCE, {
+          type: "vector",
+          url: FITTING_TILESET,
+        });
+        map.addLayer({
+          id: FITTING_LAYER,
+          type: "line",
+          source: FITTING_SOURCE,
+          "source-layer": FITTING_SOURCE_LAYER,
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: { "line-color": "#7eb6e8", "line-width": 1 },
+        });
+      }
+
+      if (!map.getSource(STATION_SOURCE)) {
+        map.addSource(STATION_SOURCE, {
+          type: "vector",
+          url: STATION_TILESET,
+        });
+        map.addLayer({
+          id: STATION_LAYER,
+          type: "line",
+          source: STATION_SOURCE,
+          "source-layer": STATION_SOURCE_LAYER,
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: { "line-color": "#b7bcc5", "line-width": 1 },
+        });
+        map.addLayer({
+          id: STATION_HIT_LAYER,
+          type: "line",
+          source: STATION_SOURCE,
+          "source-layer": STATION_SOURCE_LAYER,
+          paint: { "line-color": "#000", "line-width": 12, "line-opacity": 0 },
         });
       }
 
@@ -962,6 +1092,51 @@ function App() {
           : "";
         hoverPopup.remove();
       });
+      // A station line carries its chainage in a Text field.
+      const showStationPopup = (event: mapboxgl.MapLayerMouseEvent) => {
+        if (measuringRef.current) {
+          hoverPopup.remove();
+          return;
+        }
+        const feature = event.features?.[0] as
+          | { properties?: Record<string, unknown> }
+          | undefined;
+        const text = feature?.properties
+          ? String(feature.properties.Text ?? "").trim()
+          : "";
+        if (!text) {
+          hoverPopup.remove();
+          return;
+        }
+        const wrap = document.createElement("div");
+        wrap.className = "location-hover";
+        const row = document.createElement("div");
+        row.className = "location-hover__row";
+        const k = document.createElement("span");
+        k.className = "location-hover__label";
+        k.textContent = "Station";
+        const v = document.createElement("span");
+        v.className = "location-hover__value";
+        v.textContent = text;
+        row.append(k, v);
+        wrap.appendChild(row);
+        hoverPopup.setLngLat(event.lngLat).setDOMContent(wrap).addTo(map);
+      };
+
+      map.on("mouseenter", STATION_HIT_LAYER, (event) => {
+        if (!measuringRef.current) {
+          map.getCanvas().style.cursor = "pointer";
+        }
+        showStationPopup(event);
+      });
+      map.on("mousemove", STATION_HIT_LAYER, showStationPopup);
+      map.on("mouseleave", STATION_HIT_LAYER, () => {
+        map.getCanvas().style.cursor = measuringRef.current
+          ? "crosshair"
+          : "";
+        hoverPopup.remove();
+      });
+
       map.on("click", LOCATION_LAYER, (event) => {
         hoverPopup.remove();
         if (measuringRef.current) {
