@@ -1166,3 +1166,32 @@ button.is-secondary {
   border-color: #7551c2;
   color: #7551c2;
 }
+
+/* The plan-sheet toggle gets its own pill just above the basemap buttons:
+   it turns an overlay on, which is a different thing from picking a
+   basemap, and it needs the same lift above the canvas to be clickable. */
+.map-sheet-toggle {
+  position: absolute;
+  bottom: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  font-size: 0.75rem;
+  color: #444;
+  cursor: pointer;
+}
+
+.map-sheet-toggle.is-active {
+  background: #7551c2;
+  color: #fff;
+}
+
+.map-sheet-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

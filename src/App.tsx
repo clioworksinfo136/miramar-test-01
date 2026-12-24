@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import mapboxgl, { type GeoJSONSourceSpecification } from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import type { Schema } from "../amplify/data/resource";
 import { generateClient } from "aws-amplify/data";
-import { list, remove, uploadData } from "aws-amplify/storage";
+import { getUrl, list, remove, uploadData } from "aws-amplify/storage";
 import {
   LocationPopup,
   type LocationOptionalUpdates,
@@ -116,6 +116,68 @@ const STATION_LAYER = "miramar-station-tiles-line";
 const STATION_HIT_LAYER = "miramar-station-tiles-hit";
 const STATION_TILESET = "mapbox://qiaoxin136.r84gb4";
 const STATION_SOURCE_LAYER = "miramar-station-line.zip-ml6q0x";
+/**
+ * The six plan sheets, laid over the ground south to north.
+ *
+ * Placed from the drawings themselves rather than by eye. Each sheet labels
+ * its stations every 100 ft, and those labels sit 373.4 px apart on every
+ * sheet, which fixes the scale at 3.7338 px per foot. Chaining the labels
+ * shows the sheets abut: consecutive ones meet within about a foot, with no
+ * gap and no overlap. Sheets 3 to 6 draw the main exactly vertical, so the
+ * capture frame is turned 1.804 deg off grid north, the direction the
+ * alignment runs along that straight stretch.
+ *
+ * The chain is anchored on a surveyed point: the 20" sleeve on sheet 1, at
+ * N 595511.90 E 877186.90 in Florida East State Plane, which the drawing
+ * puts at station 10+00. The label chain independently places 10+00 at
+ * sheet-1 row 501.9 and the sleeve was measured at row 502 - agreement to
+ * a tenth of a pixel, from two sources that share nothing.
+ *
+ * Corners are in the order an image source wants: top-left, top-right,
+ * bottom-right, bottom-left.
+ */
+type SheetCorners = [
+  [number, number],
+  [number, number],
+  [number, number],
+  [number, number],
+];
+
+type PlanSheet = {
+  readonly n: number;
+  readonly path: string;
+  readonly source: string;
+  readonly layer: string;
+  readonly coords: SheetCorners;
+};
+
+const SHEET_COORDS: ReadonlyArray<SheetCorners> = [
+  [[-80.3276678, 25.9707916], [-80.3270738, 25.9708058],
+   [-80.3270365, 25.9695249], [-80.3276305, 25.9695107]],
+  [[-80.3277309, 25.9720611], [-80.327136, 25.9720753],
+   [-80.3270987, 25.9707936], [-80.3276935, 25.9707795]],
+  [[-80.3277686, 25.973337], [-80.3271753, 25.9733511],
+   [-80.327138, 25.9720709], [-80.3277312, 25.9720568]],
+  [[-80.3278028, 25.974615], [-80.3272087, 25.9746291],
+   [-80.3271714, 25.9733475], [-80.3277654, 25.9733333]],
+  [[-80.3278377, 25.9758941], [-80.3272452, 25.9759083],
+   [-80.3272079, 25.9746273], [-80.3278003, 25.9746132]],
+  [[-80.327875, 25.9771706], [-80.3272833, 25.9771847],
+   [-80.327246, 25.9759045], [-80.3278377, 25.9758904]],
+];
+
+const PLAN_SHEETS: ReadonlyArray<PlanSheet> = SHEET_COORDS.map((coords, i) => {
+  const n = i + 1;
+  const tag = String(n).padStart(2, "0");
+  return {
+    n,
+    path: `drawings/sw-136th-ave/sheet-${tag}.png`,
+    source: `miramar-sheet-${tag}`,
+    layer: `miramar-sheet-${tag}-raster`,
+    coords,
+  };
+});
+
 const FITTING_SOURCE = "miramar-water-fitting-tiles";
 const FITTING_LAYER = "miramar-water-fitting-tiles-line";
 const FITTING_TILESET = "mapbox://qiaoxin136.4h5nsd";
@@ -787,6 +849,24 @@ function App() {
     dir: "desc" | "asc";
   }>({ field: "date", dir: "desc" });
   const [mapStyle, setMapStyle] = useState<MapStyleKey>("streets");
+  // The sheets live in the bucket, so each needs a signed URL before the map
+  // can fetch it, keyed by its storage path. Refs as well as state: the layer
+  // setup runs inside the map's own effect and would otherwise close over the
+  // first value.
+  const [sheetUrls, setSheetUrls] = useState<Record<string, string>>({});
+  const [showSheets, setShowSheets] = useState(false);
+  const sheetUrlsRef = useRef<Record<string, string>>({});
+  const showSheetsRef = useRef(false);
+  useEffect(() => {
+    sheetUrlsRef.current = sheetUrls;
+  }, [sheetUrls]);
+  useEffect(() => {
+    showSheetsRef.current = showSheets;
+  }, [showSheets]);
+  const sheetsReady = useMemo(
+    () => PLAN_SHEETS.filter((sheet) => sheetUrls[sheet.path]),
+    [sheetUrls]
+  );
   const appliedStyleRef = useRef<MapStyleKey>("streets");
 
   const [locations, setLocations] = useState<Location[]>([]);
@@ -914,6 +994,26 @@ function App() {
     map.addControl(new mapboxgl.ScaleControl({ unit: "imperial" }), "bottom-right");
 
     const ensureCustomLayers = () => {
+      // First, so they land under the line work and the survey points.
+      for (const sheet of PLAN_SHEETS) {
+        const url = sheetUrlsRef.current[sheet.path];
+        if (!url || map.getSource(sheet.source)) continue;
+        map.addSource(sheet.source, {
+          type: "image",
+          url,
+          coordinates: sheet.coords,
+        });
+        map.addLayer({
+          id: sheet.layer,
+          type: "raster",
+          source: sheet.source,
+          layout: {
+            visibility: showSheetsRef.current ? "visible" : "none",
+          },
+          paint: { "raster-opacity": 0.85, "raster-fade-duration": 0 },
+        });
+      }
+
       if (!map.getSource(BOUNDARY_SOURCE)) {
         map.addSource(BOUNDARY_SOURCE, {
           type: "geojson",
@@ -1650,6 +1750,67 @@ function App() {
     appliedStyleRef.current = mapStyle;
     map.setStyle(MAP_STYLES[mapStyle]);
   }, [mapStyle, mapReady]);
+
+  // Ask the bucket for a signed URL per sheet, once. Existence is checked,
+  // so an environment whose bucket is missing a sheet simply shows one fewer
+  // rather than offering an overlay that never loads.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const found: Record<string, string> = {};
+      await Promise.all(
+        PLAN_SHEETS.map(async (sheet) => {
+          try {
+            const { url } = await getUrl({
+              path: sheet.path,
+              options: { expiresIn: 3600, validateObjectExistence: true },
+            });
+            found[sheet.path] = url.toString();
+          } catch {
+            // Not in this environment's bucket; skip it.
+          }
+        })
+      );
+      if (!cancelled) setSheetUrls(found);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Put the sheets on the map once their URLs arrive, and show or hide them.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    for (const sheet of PLAN_SHEETS) {
+      const url = sheetUrls[sheet.path];
+      if (!url) continue;
+      if (!map.getSource(sheet.source)) {
+        map.addSource(sheet.source, {
+          type: "image",
+          url,
+          coordinates: sheet.coords,
+        });
+        map.addLayer(
+          {
+            id: sheet.layer,
+            type: "raster",
+            source: sheet.source,
+            paint: { "raster-opacity": 0.85, "raster-fade-duration": 0 },
+          },
+          map.getLayer(BOUNDARY_LAYER) ? BOUNDARY_LAYER : undefined
+        );
+      }
+      if (map.getLayer(sheet.layer)) {
+        map.setLayoutProperty(
+          sheet.layer,
+          "visibility",
+          showSheets ? "visible" : "none"
+        );
+      }
+    }
+  }, [sheetUrls, showSheets, mapReady, mapStyle]);
 
   // Mark the spot the user clicked until it is saved or dismissed.
   useEffect(() => {
@@ -3405,6 +3566,26 @@ function App() {
               Satellite
             </button>
           </div>
+          <button
+            type="button"
+            className={`map-sheet-toggle${showSheets ? " is-active" : ""}`}
+            disabled={sheetsReady.length === 0}
+            title={
+              sheetsReady.length
+                ? `Plan sheets ${sheetsReady[0].n}-${
+                    sheetsReady[sheetsReady.length - 1].n
+                  }, south to north along the run`
+                : "No plan sheets in this environment's bucket"
+            }
+            onClick={() => {
+              // The sheets are survey drawings over aerial, so they only read
+              // against the imagery; switching for them saves a second click.
+              if (!showSheets) setMapStyle("satellite");
+              setShowSheets((on) => !on);
+            }}
+          >
+            {sheetsReady.length ? `Drawings (${sheetsReady.length})` : "Drawings"}
+          </button>
           {legendCategories.length > 0 && (
             <div className="map-legend" aria-label="Category colors">
               {legendCategories.map((cat) => (
