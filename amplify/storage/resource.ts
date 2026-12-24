@@ -11,5 +11,12 @@ export const storage = defineStorage({
       allow.guest.to(["read", "write", "delete"]),
       allow.authenticated.to(["read", "write", "delete"]),
     ],
+    // Plan sheets, turned so chainage runs north the way the map draws it.
+    // Read-only for everyone: they come from the drawing set, so the app has
+    // no business rewriting them.
+    "drawings/*": [
+      allow.guest.to(["read"]),
+      allow.authenticated.to(["read"]),
+    ],
   }),
 });

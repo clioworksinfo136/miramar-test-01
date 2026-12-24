@@ -40,9 +40,16 @@ type MapStyleKey = keyof typeof MAP_STYLES;
 // Municipal limits of the City of Miramar, FL, taken from the OpenStreetMap
 // administrative boundary in miramar-boundary.json. The city is a long
 // east-west strip, so framing it by bounds beats a centre point plus zoom.
-const MIRAMAR_BOUNDS: [[number, number], [number, number]] = [
-  [-80.440633, 25.956844], // south-west
-  [-80.206119, 25.995410], // north-east
+/**
+ * What the map opens on: the centreline2 corridor, which is where the work
+ * is, rather than the whole city it sits in. Taken from that tileset's own
+ * metadata (qiaoxin136.hwda9t), so it frames the layer exactly. A narrow
+ * strip, about 45 m across and 860 m long, so the height is what decides
+ * the zoom.
+ */
+const CENTERLINE2_BOUNDS: [[number, number], [number, number]] = [
+  [-80.327652, 25.971011], // south-west
+  [-80.327197, 25.978774], // north-east
 ];
 
 // Panning range mapped to the horizontal (bottom) and vertical (right) scrollbars.
@@ -868,7 +875,7 @@ function App() {
     const map = new mapboxgl.Map({
       container,
       style: MAP_STYLES.streets,
-      bounds: MIRAMAR_BOUNDS,
+      bounds: CENTERLINE2_BOUNDS,
       fitBoundsOptions: { padding: 24 },
     });
 
@@ -1298,11 +1305,12 @@ function App() {
 
     // The canvas is sized when the map is built; without this it keeps that
     // first size and leaves the rest of the container blank. Re-fitting after
-    // a resize keeps Miramar framed while the layout settles.
+    // a resize keeps the corridor framed while the layout settles, and the
+    // userMoved guard stops it snapping back once someone has panned away.
     const resizeObserver = new ResizeObserver(() => {
       map.resize();
       if (!userMoved) {
-        map.fitBounds(MIRAMAR_BOUNDS, { padding: 24, duration: 0 });
+        map.fitBounds(CENTERLINE2_BOUNDS, { padding: 24, duration: 0 });
       }
       syncScrollbarsFromMap();
     });

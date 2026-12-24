@@ -1137,7 +1137,9 @@ button.is-secondary {
   align-items: center;
   gap: 10px;
   margin-left: auto;
-  padding-right: 14px;
+  /* The logo is absolutely positioned at right: 24px and 65px wide, and it
+     sits above this on z-index, so the row has to stop short of it. */
+  padding-right: 101px;
 }
 
 .page__account-who {
