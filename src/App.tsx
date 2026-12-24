@@ -117,7 +117,7 @@ const STATION_HIT_LAYER = "miramar-station-tiles-hit";
 const STATION_TILESET = "mapbox://qiaoxin136.r84gb4";
 const STATION_SOURCE_LAYER = "miramar-station-line.zip-ml6q0x";
 /**
- * The six plan sheets, laid over the ground south to north.
+ * The eight plan sheets, laid over the ground south to north.
  *
  * Placed from the drawings themselves rather than by eye. Each sheet labels
  * its stations every 100 ft, and those labels sit 373.4 px apart on every
@@ -129,8 +129,12 @@ const STATION_SOURCE_LAYER = "miramar-station-line.zip-ml6q0x";
  *
  * The chain is tied to the ground by the station ticks of the alignment
  * layer (qiaoxin136.r84gb4), which label themselves and run the whole job
- * from 10+00 to 39+97. Each sheet is fitted to the ticks inside it: sheets
- * 2 to 6 land within 0.4 ft, sheet 1 within 1.9 ft on its 7 ticks.
+ * from 10+00 to 39+97, the length of the job. Each sheet is fitted to the
+ * ticks inside it: sheets 2 to 8 land within 0.5 ft, sheet 1 within 1.9 ft
+ * on the 7 ticks it holds. Sheet 8 is the short one at the north end, where
+ * the main stops; it carries no 100 ft label, so its station comes from
+ * abutting sheet 7, which puts the drawn end of the main within 2 ft of the
+ * last tick at 39+97.
  *
  * Note the station POINT tileset (qiaoxin136.vssf6u, the one behind the
  * nearest-station function) sits about 9.8 ft west of these ticks along the
@@ -171,6 +175,10 @@ const SHEET_COORDS: ReadonlyArray<SheetCorners> = [
    [-80.3271784, 25.9746310], [-80.3277708, 25.9746169]],
   [[-80.3278448, 25.9771743], [-80.3272531, 25.9771884],
    [-80.3272160, 25.9759082], [-80.3278076, 25.9758941]],
+  [[-80.3278809, 25.9784537], [-80.3272884, 25.9784678],
+   [-80.3272512, 25.9771876], [-80.3278437, 25.9771735]],
+  [[-80.3278984, 25.9790986], [-80.3272814, 25.9791132],
+   [-80.3272627, 25.9784695], [-80.3278797, 25.9784548]],
 ];
 
 const PLAN_SHEETS: ReadonlyArray<PlanSheet> = SHEET_COORDS.map((coords, i) => {
