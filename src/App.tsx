@@ -3787,18 +3787,13 @@ function App() {
                           : ""}
                       </button>
                     </th>
-                    <th>Contractor</th>
-                    <th>Representative</th>
-                    <th>Title</th>
-                    <th>Project No.</th>
-                    <th>Contract No.</th>
                     <th>
                       <button
                         type="button"
                         className="date-tab__sort"
                         onClick={() => toggleDateSort("temperature")}
                       >
-                        Temp
+                        Temperature
                         {dateSort.field === "temperature"
                           ? dateSort.dir === "desc"
                             ? " ▼"
@@ -3806,6 +3801,11 @@ function App() {
                           : ""}
                       </button>
                     </th>
+                    <th>Contractor</th>
+                    <th>Representative</th>
+                    <th>Title</th>
+                    <th>Project Number</th>
+                    <th>Contract Number</th>
                     <th>Weather</th>
                     <th>Shift</th>
                     <th>Equipment</th>
@@ -3817,12 +3817,12 @@ function App() {
                   {sortedDateRows.map((row) => (
                     <tr key={row.id}>
                       <td>{row.date ?? "—"}</td>
+                      <td>{row.temperature ?? "—"}</td>
                       <td>{row.contractor ?? "—"}</td>
                       <td>{row.representative ?? "—"}</td>
                       <td>{row.title ?? "—"}</td>
                       <td>{row.project_number ?? "—"}</td>
                       <td>{row.contract_number ?? "—"}</td>
-                      <td>{row.temperature ?? "—"}</td>
                       <td>{flagSummary(row, WEATHER_FLAGS)}</td>
                       <td>{flagSummary(row, SHIFT_FLAGS)}</td>
                       <td>{row.equipment ?? "—"}</td>
