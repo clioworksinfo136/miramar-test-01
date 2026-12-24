@@ -1,0 +1,51 @@
+/* The sign-in wall. Styles here are scoped under .auth-gate so the Amplify
+   stylesheet, which is global, cannot restyle the app behind it. */
+.auth-gate {
+  --amplify-components-button-primary-background-color: #7551c2;
+  --amplify-components-button-primary-hover-background-color: #5f41a4;
+  --amplify-components-button-link-color: #7551c2;
+  --amplify-components-tabs-item-active-color: #7551c2;
+  --amplify-components-tabs-item-active-border-color: #7551c2;
+  --amplify-components-fieldcontrol-focus-border-color: #7551c2;
+}
+
+.auth-gate [data-amplify-authenticator] {
+  padding: 32px 16px 48px;
+}
+
+.auth-gate__header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 16px 4px;
+}
+
+.auth-gate__logo {
+  width: 86px;
+  height: auto;
+}
+
+/* Matches the title the app itself carries, so the wall and the page
+   behind it read as one thing. */
+.auth-gate__title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #213547;
+  text-align: center;
+}
+
+.auth-gate__rule {
+  width: 100%;
+  margin: 6px 0 0;
+  border: 0;
+  border-top: 1px solid #e0e0e0;
+}
+
+.auth-gate__footer {
+  padding: 14px 16px 4px;
+  font-size: 0.72rem;
+  color: #8a8a8a;
+  text-align: center;
+}

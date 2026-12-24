@@ -1130,3 +1130,37 @@ button.is-secondary {
   color: #213547;
   word-break: break-word;
 }
+
+/* Who is signed in, and the way out, tucked beside the logo. */
+.page__account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  padding-right: 14px;
+}
+
+.page__account-who {
+  max-width: 190px;
+  overflow: hidden;
+  font-size: 0.74rem;
+  color: #6b6b6b;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page__signout {
+  padding: 4px 10px;
+  border: 1px solid #d0d0d0;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 0.74rem;
+  color: #444;
+  background: #fff;
+  cursor: pointer;
+}
+
+.page__signout:hover {
+  border-color: #7551c2;
+  color: #7551c2;
+}

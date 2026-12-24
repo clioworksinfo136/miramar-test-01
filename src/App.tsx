@@ -9,6 +9,7 @@ import {
   LocationPopup,
   type LocationOptionalUpdates,
 } from "./LocationPopup";
+import { useAuthenticator } from "@aws-amplify/ui-react";
 import {
   DateFormModal,
   SHIFT_FLAGS,
@@ -808,6 +809,11 @@ function App() {
     container: HTMLDivElement;
   } | null>(null);
   const [logoMissing, setLogoMissing] = useState(false);
+  // Whoever got through the sign-in wall. App only renders inside it, so
+  // there is always someone here.
+  const { user, signOut } = useAuthenticator((context) => [context.user]);
+  const signedInAs =
+    user?.signInDetails?.loginId ?? user?.username ?? "signed in";
   const [typeDetails, setTypeDetails] = useState<TypeDetailRow[]>([]);
   const [entry, setEntry] = useState({
     date: new Date().toISOString().slice(0, 10),
@@ -2937,6 +2943,18 @@ function App() {
         <div className="page__title-group">
           <h1 className="page__title">City of Miramar - Project</h1>
           <hr className="page__rule" />
+        </div>
+        <div className="page__account">
+          <span className="page__account-who" title={signedInAs}>
+            {signedInAs}
+          </span>
+          <button
+            type="button"
+            className="page__signout"
+            onClick={() => signOut()}
+          >
+            Sign out
+          </button>
         </div>
         {logoMissing ? (
           <span className="page__logo page__logo--missing">
