@@ -2,20 +2,47 @@ import { useState } from "react";
 
 export type DateRecordInput = {
   date: string;
-  weather: string | null;
-  hight: number | null;
-  lowt: number | null;
-  supervisor: string | null;
-  inspector: string | null;
-  labor: string | null;
+  contractor: string | null;
+  representative: string | null;
+  title: string | null;
+  project_number: string | null;
+  contract_number: string | null;
+  temperature: number | null;
+  clear: boolean;
+  cloudy: boolean;
+  partly_cloudy: boolean;
+  windy: boolean;
+  rain: boolean;
+  no_rain: boolean;
+  shift_day: boolean;
+  shift_night: boolean;
   remark: string | null;
-  comment: string | null;
   equipment: string | null;
 };
 
+/** The weather boxes, in the order they read on the daily report. */
+export const WEATHER_FLAGS = [
+  ["clear", "Clear"],
+  ["partly_cloudy", "Partly Cloudy"],
+  ["cloudy", "Cloudy"],
+  ["windy", "Windy"],
+  ["rain", "Rain"],
+  ["no_rain", "No Rain"],
+] as const;
+
+export const SHIFT_FLAGS = [
+  ["shift_day", "Day"],
+  ["shift_night", "Night"],
+] as const;
+
+type FlagKey =
+  | (typeof WEATHER_FLAGS)[number][0]
+  | (typeof SHIFT_FLAGS)[number][0];
+
 type DateFormModalProps = {
   date: string;
-  title?: string;
+  /** The modal's own heading, not the record's title field. */
+  heading?: string;
   initialValues?: Partial<DateRecordInput>;
   onSubmit: (values: DateRecordInput) => Promise<{ ok: boolean; error?: string }>;
   onCancel: () => void;
@@ -23,48 +50,50 @@ type DateFormModalProps = {
 
 export function DateFormModal({
   date,
-  title,
+  heading,
   initialValues,
   onSubmit,
   onCancel,
 }: DateFormModalProps) {
-  const [weather, setWeather] = useState(initialValues?.weather ?? "");
-  const [hight, setHight] = useState(
-    initialValues?.hight != null ? String(initialValues.hight) : ""
+  const [contractor, setContractor] = useState(initialValues?.contractor ?? "");
+  const [representative, setRepresentative] = useState(
+    initialValues?.representative ?? ""
   );
-  const [lowt, setLowt] = useState(
-    initialValues?.lowt != null ? String(initialValues.lowt) : ""
+  const [title, setTitle] = useState(initialValues?.title ?? "");
+  const [projectNumber, setProjectNumber] = useState(
+    initialValues?.project_number ?? ""
   );
-  const [supervisor, setSupervisor] = useState(initialValues?.supervisor ?? "");
-  const [inspector, setInspector] = useState(initialValues?.inspector ?? "");
-  const [labor, setLabor] = useState(initialValues?.labor ?? "");
+  const [contractNumber, setContractNumber] = useState(
+    initialValues?.contract_number ?? ""
+  );
+  const [temperature, setTemperature] = useState(
+    initialValues?.temperature != null ? String(initialValues.temperature) : ""
+  );
+  const [flags, setFlags] = useState<Record<FlagKey, boolean>>(() => {
+    const seed = {} as Record<FlagKey, boolean>;
+    for (const [key] of [...WEATHER_FLAGS, ...SHIFT_FLAGS]) {
+      seed[key] = initialValues?.[key] ?? false;
+    }
+    return seed;
+  });
   const [remark, setRemark] = useState(initialValues?.remark ?? "");
-  const [comment, setComment] = useState(initialValues?.comment ?? "");
   const [equipment, setEquipment] = useState(initialValues?.equipment ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const setFlag = (key: FlagKey, value: boolean) =>
+    setFlags((current) => ({ ...current, [key]: value }));
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
 
-    const trimmedHight = hight.trim();
-    const trimmedLowt = lowt.trim();
-
-    let parsedHight: number | null = null;
-    if (trimmedHight) {
-      parsedHight = Number(trimmedHight);
-      if (!Number.isFinite(parsedHight)) {
-        setError("High Temp must be a number.");
-        return;
-      }
-    }
-
-    let parsedLowt: number | null = null;
-    if (trimmedLowt) {
-      parsedLowt = Number(trimmedLowt);
-      if (!Number.isFinite(parsedLowt)) {
-        setError("Low Temp must be a number.");
+    const trimmedTemperature = temperature.trim();
+    let parsedTemperature: number | null = null;
+    if (trimmedTemperature) {
+      parsedTemperature = Number(trimmedTemperature);
+      if (!Number.isInteger(parsedTemperature)) {
+        setError("Temperature must be a whole number.");
         return;
       }
     }
@@ -72,14 +101,21 @@ export function DateFormModal({
     setSubmitting(true);
     const result = await onSubmit({
       date,
-      weather: weather.trim() || null,
-      hight: parsedHight,
-      lowt: parsedLowt,
-      supervisor: supervisor.trim() || null,
-      inspector: inspector.trim() || null,
-      labor: labor.trim() || null,
+      contractor: contractor.trim() || null,
+      representative: representative.trim() || null,
+      title: title.trim() || null,
+      project_number: projectNumber.trim() || null,
+      contract_number: contractNumber.trim() || null,
+      temperature: parsedTemperature,
+      clear: flags.clear,
+      cloudy: flags.cloudy,
+      partly_cloudy: flags.partly_cloudy,
+      windy: flags.windy,
+      rain: flags.rain,
+      no_rain: flags.no_rain,
+      shift_day: flags.shift_day,
+      shift_night: flags.shift_night,
       remark: remark.trim() || null,
-      comment: comment.trim() || null,
       equipment: equipment.trim() || null,
     });
     setSubmitting(false);
@@ -98,7 +134,7 @@ export function DateFormModal({
     >
       <form className="date-modal" onSubmit={handleSubmit}>
         <h2 className="date-modal__title">
-          {title ?? `New Date Entry (${date})`}
+          {heading ?? `New Date Entry (${date})`}
         </h2>
         <div className="date-modal__grid">
           <label className="date-modal__field">
@@ -106,55 +142,80 @@ export function DateFormModal({
             <input type="date" value={date} readOnly />
           </label>
           <label className="date-modal__field">
-            Weather
-            <input
-              type="text"
-              value={weather}
-              onChange={(e) => setWeather(e.target.value)}
-            />
-          </label>
-          <label className="date-modal__field">
-            High Temp (hight)
+            Temperature
             <input
               type="number"
-              step="any"
-              value={hight}
-              onChange={(e) => setHight(e.target.value)}
+              step="1"
+              value={temperature}
+              onChange={(e) => setTemperature(e.target.value)}
             />
           </label>
           <label className="date-modal__field">
-            Low Temp (lowt)
-            <input
-              type="number"
-              step="any"
-              value={lowt}
-              onChange={(e) => setLowt(e.target.value)}
-            />
-          </label>
-          <label className="date-modal__field">
-            Supervisor
+            Contractor
             <input
               type="text"
-              value={supervisor}
-              onChange={(e) => setSupervisor(e.target.value)}
+              value={contractor}
+              onChange={(e) => setContractor(e.target.value)}
             />
           </label>
           <label className="date-modal__field">
-            Inspector
+            Representative
             <input
               type="text"
-              value={inspector}
-              onChange={(e) => setInspector(e.target.value)}
+              value={representative}
+              onChange={(e) => setRepresentative(e.target.value)}
             />
           </label>
           <label className="date-modal__field date-modal__field--full">
-            Labor
+            Title
             <input
               type="text"
-              value={labor}
-              onChange={(e) => setLabor(e.target.value)}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
             />
           </label>
+          <label className="date-modal__field">
+            Project Number
+            <input
+              type="text"
+              value={projectNumber}
+              onChange={(e) => setProjectNumber(e.target.value)}
+            />
+          </label>
+          <label className="date-modal__field">
+            Contract Number
+            <input
+              type="text"
+              value={contractNumber}
+              onChange={(e) => setContractNumber(e.target.value)}
+            />
+          </label>
+          <fieldset className="date-modal__field date-modal__field--full date-modal__flags">
+            <legend>Weather</legend>
+            {WEATHER_FLAGS.map(([key, label]) => (
+              <label key={key} className="date-modal__check">
+                <input
+                  type="checkbox"
+                  checked={flags[key]}
+                  onChange={(e) => setFlag(key, e.target.checked)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="date-modal__field date-modal__field--full date-modal__flags">
+            <legend>Shift</legend>
+            {SHIFT_FLAGS.map(([key, label]) => (
+              <label key={key} className="date-modal__check">
+                <input
+                  type="checkbox"
+                  checked={flags[key]}
+                  onChange={(e) => setFlag(key, e.target.checked)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
           <label className="date-modal__field date-modal__field--full">
             Equipment
             <input
@@ -168,13 +229,6 @@ export function DateFormModal({
             <textarea
               value={remark}
               onChange={(e) => setRemark(e.target.value)}
-            />
-          </label>
-          <label className="date-modal__field date-modal__field--full">
-            Comment
-            <textarea
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
             />
           </label>
         </div>

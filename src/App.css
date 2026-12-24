@@ -651,6 +651,43 @@ button.is-secondary {
   resize: vertical;
 }
 
+/* The weather and shift boxes: a wrapping row, not a stacked field. */
+.date-modal__flags {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 6px 9px 8px;
+  border: 1px solid #e0e0e0;
+  border-radius: 5px;
+}
+
+.date-modal__flags legend {
+  padding: 0 4px;
+  font-size: 0.75rem;
+  color: #555;
+}
+
+.date-modal__check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.82rem;
+  color: #213547;
+  white-space: nowrap;
+}
+
+/* A tick box sizes itself; the field rule's padding and border would
+   otherwise blow it up into a box the size of a text input. */
+.date-modal__check input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  accent-color: #7551c2;
+}
+
 .date-modal__error {
   margin: 8px 0 0;
   font-size: 0.78rem;

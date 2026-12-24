@@ -9,7 +9,12 @@ import {
   LocationPopup,
   type LocationOptionalUpdates,
 } from "./LocationPopup";
-import { DateFormModal, type DateRecordInput } from "./DateFormModal";
+import {
+  DateFormModal,
+  SHIFT_FLAGS,
+  WEATHER_FLAGS,
+  type DateRecordInput,
+} from "./DateFormModal";
 import {
   type ComputedTrackRecord,
   type TrackComputePlan,
@@ -451,38 +456,70 @@ async function clearGeneratedGeoJson(): Promise<{
 
 /** What a Date record can carry, used to tell the fullest duplicate apart. */
 const DATE_VALUE_FIELDS = [
-  "weather",
-  "hight",
-  "lowt",
-  "supervisor",
-  "inspector",
-  "labor",
+  "contractor",
+  "representative",
+  "title",
+  "project_number",
+  "contract_number",
+  "temperature",
+  "clear",
+  "cloudy",
+  "partly_cloudy",
+  "windy",
+  "rain",
+  "no_rain",
+  "shift_day",
+  "shift_night",
   "equipment",
   "remark",
-  "comment",
 ] as const;
 
 function filledFieldCount(row: DateRow): number {
   const rec = row as unknown as Record<string, unknown>;
   return DATE_VALUE_FIELDS.reduce((count, field) => {
     const value = rec[field];
+    // An unticked box is not something filled in, so false does not count;
+    // otherwise every row would look equally complete.
+    if (value === false) return count;
     return value == null || String(value).trim() === "" ? count : count + 1;
   }, 0);
 }
 
+/** The weather or shift boxes a row has ticked, for one table cell. */
+function flagSummary(
+  row: DateRow,
+  flags: ReadonlyArray<readonly [string, string]>
+): string {
+  const rec = row as unknown as Record<string, unknown>;
+  const on = flags.filter(([key]) => rec[key] === true).map(([, label]) => label);
+  return on.length ? on.join(", ") : "\u2014";
+}
+
 /**
- * Leaves one Date record per date. Duplicates are what the old existence
- * check left behind; the row carrying the most filled-in fields survives,
- * the oldest of them when they carry the same, so nothing typed in is
- * thrown away. Rows with no date at all are left alone.
+ * Brings the Date table back in line with the points: one record per date,
+ * and no record for a date nothing was surveyed on.
+ *
+ * A date with no point left behind goes entirely. Where a date does have
+ * points and carries more than one record, the row with the most filled-in
+ * fields survives, the oldest of them when they carry the same, so nothing
+ * typed in is thrown away. Rows with no date at all match no point and are
+ * left alone rather than guessed at.
  */
-async function dedupeDateRows(): Promise<{
-  removed: number;
-  dates: string[];
+async function tidyDateRows(): Promise<{
+  removedDuplicates: number;
+  duplicateDates: string[];
+  removedOrphans: number;
+  orphanDates: string[];
   error?: string;
 }> {
+  const empty = {
+    removedDuplicates: 0,
+    duplicateDates: [] as string[],
+    removedOrphans: 0,
+    orphanDates: [] as string[],
+  };
   const dateModel = client.models.Date;
-  if (!dateModel) return { removed: 0, dates: [] };
+  if (!dateModel) return empty;
 
   const rows: DateRow[] = [];
   let nextToken: string | null | undefined = undefined;
@@ -493,15 +530,34 @@ async function dedupeDateRows(): Promise<{
       errors?: Array<{ message: string }>;
     } = await dateModel.list({ limit: 1000, nextToken });
     if (res.errors?.length) {
-      return {
-        removed: 0,
-        dates: [],
-        error: res.errors.map((e) => e.message).join("; "),
-      };
+      return { ...empty, error: res.errors.map((e) => e.message).join("; ") };
     }
     if (res.data?.length) rows.push(...res.data);
     nextToken = res.nextToken;
   } while (nextToken);
+
+  // The dates that actually have a point on them. Read fresh rather than
+  // taken from the screen, since this decides what gets deleted.
+  const surveyed = new Set<string>();
+  let pointToken: string | null | undefined = undefined;
+  do {
+    const res: {
+      data: Location[] | null;
+      nextToken?: string | null;
+      errors?: Array<{ message: string }>;
+    } = await client.models.Location01.list({
+      limit: 1000,
+      nextToken: pointToken,
+    });
+    if (res.errors?.length) {
+      return { ...empty, error: res.errors.map((e) => e.message).join("; ") };
+    }
+    for (const row of res.data ?? []) {
+      const key = (row.date ?? "").trim();
+      if (key) surveyed.add(key);
+    }
+    pointToken = res.nextToken;
+  } while (pointToken);
 
   const byDate = new Map<string, DateRow[]>();
   for (const row of rows) {
@@ -513,28 +569,43 @@ async function dedupeDateRows(): Promise<{
   }
 
   const doomed: DateRow[] = [];
-  const dates: string[] = [];
+  const duplicateDates: string[] = [];
+  const orphanDates: string[] = [];
+  let removedOrphans = 0;
+
   for (const [date, list] of byDate) {
+    // Nothing was surveyed that day, so the whole date goes, copies and all.
+    if (!surveyed.has(date)) {
+      orphanDates.push(date);
+      removedOrphans += list.length;
+      doomed.push(...list);
+      continue;
+    }
     if (list.length < 2) continue;
     const ordered = [...list].sort(
       (a, b) =>
         filledFieldCount(b) - filledFieldCount(a) ||
         (a.createdAt ?? "").localeCompare(b.createdAt ?? "")
     );
-    dates.push(`${date} x${list.length}`);
+    duplicateDates.push(`${date} x${list.length}`);
     doomed.push(...ordered.slice(1));
   }
 
-  if (doomed.length === 0) return { removed: 0, dates: [] };
+  orphanDates.sort();
+  if (doomed.length === 0) return empty;
 
   const results = await Promise.all(
     doomed.map((row) => dateModel.delete({ id: row.id }))
   );
   const failed = results.filter((r) => r.errors?.length).length;
+  // Which of the two kinds a failure belonged to is not worth unpicking, so
+  // the counts are reported as planned and the failure said plainly.
   return {
-    removed: doomed.length - failed,
-    dates,
-    error: failed ? `${failed} duplicate row(s) could not be deleted` : undefined,
+    removedDuplicates: doomed.length - removedOrphans,
+    duplicateDates,
+    removedOrphans,
+    orphanDates,
+    error: failed ? `${failed} row(s) could not be deleted` : undefined,
   };
 }
 
@@ -704,7 +775,7 @@ function App() {
   const [addingEquipment, setAddingEquipment] = useState(false);
   const [equipmentError, setEquipmentError] = useState<string | null>(null);
   const [dateSort, setDateSort] = useState<{
-    field: "date" | "hight" | "lowt";
+    field: "date" | "temperature";
     dir: "desc" | "asc";
   }>({ field: "date", dir: "desc" });
   const [mapStyle, setMapStyle] = useState<MapStyleKey>("streets");
@@ -1576,7 +1647,12 @@ function App() {
 
     if (!point) return;
 
-    pickedMarkerRef.current = new mapboxgl.Marker({ color: PICKED_COLOR })
+    // Scaled well down: at full size the balloon covers the ground around the
+    // spot it marks, which is the part being looked at.
+    pickedMarkerRef.current = new mapboxgl.Marker({
+      color: PICKED_COLOR,
+      scale: 0.4,
+    })
       .setLngLat([point.lng, point.lat])
       .addTo(map);
 
@@ -2607,26 +2683,35 @@ function App() {
 
     let usedFallback = false;
     try {
-      // Step 0 starts on the Date table: one record per date.
+      // Step 0 starts on the Date table: one record per date, and no record
+      // for a date nothing was surveyed on.
       setDateCleanup({
         state: "running",
-        text: "Step 0: Checking the Date table for duplicates…",
+        text: "Step 0: Checking the Date table against the points…",
       });
-      const cleanup = await dedupeDateRows();
+      const cleanup = await tidyDateRows();
+      const cleanupParts: string[] = [];
+      if (cleanup.removedDuplicates) {
+        cleanupParts.push(
+          `removed ${cleanup.removedDuplicates} duplicate row(s): ${cleanup.duplicateDates.join(", ")}`
+        );
+      }
+      if (cleanup.removedOrphans) {
+        cleanupParts.push(
+          `removed ${cleanup.removedOrphans} row(s) for ${cleanup.orphanDates.length} date(s) with no point: ${cleanup.orphanDates.join(", ")}`
+        );
+      }
       setDateCleanup(
         cleanup.error
-          ? {
-              state: "error",
-              text: `Step 0: Date duplicates - ${cleanup.error}.`,
-            }
-          : cleanup.removed
+          ? { state: "error", text: `Step 0: Date table - ${cleanup.error}.` }
+          : cleanupParts.length
             ? {
                 state: "done",
-                text: `Step 0: Removed ${cleanup.removed} duplicate Date row(s): ${cleanup.dates.join(", ")}.`,
+                text: `Step 0: Date table - ${cleanupParts.join("; ")}.`,
               }
             : {
                 state: "done",
-                text: "Step 0: Date table holds one record per date.",
+                text: "Step 0: Date table holds one record per surveyed date.",
               }
       );
 
@@ -3227,7 +3312,7 @@ function App() {
     )
   ).sort((a, b) => a.localeCompare(b));
 
-  const toggleDateSort = (field: "date" | "hight" | "lowt") => {
+  const toggleDateSort = (field: "date" | "temperature") => {
     setDateSort((current) =>
       current.field === field
         ? { field, dir: current.dir === "desc" ? "asc" : "desc" }
@@ -3448,41 +3533,29 @@ function App() {
                           : ""}
                       </button>
                     </th>
+                    <th>Contractor</th>
+                    <th>Representative</th>
+                    <th>Title</th>
+                    <th>Project No.</th>
+                    <th>Contract No.</th>
+                    <th>
+                      <button
+                        type="button"
+                        className="date-tab__sort"
+                        onClick={() => toggleDateSort("temperature")}
+                      >
+                        Temp
+                        {dateSort.field === "temperature"
+                          ? dateSort.dir === "desc"
+                            ? " ▼"
+                            : " ▲"
+                          : ""}
+                      </button>
+                    </th>
                     <th>Weather</th>
-                    <th>
-                      <button
-                        type="button"
-                        className="date-tab__sort"
-                        onClick={() => toggleDateSort("hight")}
-                      >
-                        High Temp
-                        {dateSort.field === "hight"
-                          ? dateSort.dir === "desc"
-                            ? " ▼"
-                            : " ▲"
-                          : ""}
-                      </button>
-                    </th>
-                    <th>
-                      <button
-                        type="button"
-                        className="date-tab__sort"
-                        onClick={() => toggleDateSort("lowt")}
-                      >
-                        Low Temp
-                        {dateSort.field === "lowt"
-                          ? dateSort.dir === "desc"
-                            ? " ▼"
-                            : " ▲"
-                          : ""}
-                      </button>
-                    </th>
-                    <th>Supervisor</th>
-                    <th>Inspector</th>
-                    <th>Labor</th>
+                    <th>Shift</th>
                     <th>Equipment</th>
                     <th>Remark</th>
-                    <th>Comment</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -3490,15 +3563,16 @@ function App() {
                   {sortedDateRows.map((row) => (
                     <tr key={row.id}>
                       <td>{row.date ?? "—"}</td>
-                      <td>{row.weather ?? "—"}</td>
-                      <td>{row.hight ?? "—"}</td>
-                      <td>{row.lowt ?? "—"}</td>
-                      <td>{row.supervisor ?? "—"}</td>
-                      <td>{row.inspector ?? "—"}</td>
-                      <td>{row.labor ?? "—"}</td>
+                      <td>{row.contractor ?? "—"}</td>
+                      <td>{row.representative ?? "—"}</td>
+                      <td>{row.title ?? "—"}</td>
+                      <td>{row.project_number ?? "—"}</td>
+                      <td>{row.contract_number ?? "—"}</td>
+                      <td>{row.temperature ?? "—"}</td>
+                      <td>{flagSummary(row, WEATHER_FLAGS)}</td>
+                      <td>{flagSummary(row, SHIFT_FLAGS)}</td>
                       <td>{row.equipment ?? "—"}</td>
                       <td>{row.remark ?? "—"}</td>
-                      <td>{row.comment ?? "—"}</td>
                       <td className="date-tab__actions">
                         <button
                           type="button"
@@ -3645,17 +3719,24 @@ function App() {
         <DateFormModal
           key={editingDateRow.id}
           date={editingDateRow.date ?? ""}
-          title={`Edit Date Entry (${editingDateRow.date ?? ""})`}
+          heading={`Edit Date Entry (${editingDateRow.date ?? ""})`}
           initialValues={{
-            weather: editingDateRow.weather ?? "",
-            hight: editingDateRow.hight ?? undefined,
-            lowt: editingDateRow.lowt ?? undefined,
-            supervisor: editingDateRow.supervisor ?? "",
-            inspector: editingDateRow.inspector ?? "",
-            labor: editingDateRow.labor ?? "",
+            contractor: editingDateRow.contractor ?? "",
+            representative: editingDateRow.representative ?? "",
+            title: editingDateRow.title ?? "",
+            project_number: editingDateRow.project_number ?? "",
+            contract_number: editingDateRow.contract_number ?? "",
+            temperature: editingDateRow.temperature ?? undefined,
+            clear: editingDateRow.clear ?? false,
+            cloudy: editingDateRow.cloudy ?? false,
+            partly_cloudy: editingDateRow.partly_cloudy ?? false,
+            windy: editingDateRow.windy ?? false,
+            rain: editingDateRow.rain ?? false,
+            no_rain: editingDateRow.no_rain ?? false,
+            shift_day: editingDateRow.shift_day ?? false,
+            shift_night: editingDateRow.shift_night ?? false,
             equipment: editingDateRow.equipment ?? "",
             remark: editingDateRow.remark ?? "",
-            comment: editingDateRow.comment ?? "",
           }}
           onSubmit={handleUpdateDateRow}
           onCancel={() => setEditingDateRow(null)}
