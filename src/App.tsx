@@ -127,11 +127,16 @@ const STATION_SOURCE_LAYER = "miramar-station-line.zip-ml6q0x";
  * capture frame is turned 1.804 deg off grid north, the direction the
  * alignment runs along that straight stretch.
  *
- * The chain is anchored on a surveyed point: the 20" sleeve on sheet 1, at
- * N 595511.90 E 877186.90 in Florida East State Plane, which the drawing
- * puts at station 10+00. The label chain independently places 10+00 at
- * sheet-1 row 501.9 and the sleeve was measured at row 502 - agreement to
- * a tenth of a pixel, from two sources that share nothing.
+ * The chain is tied to the ground by the station ticks of the alignment
+ * layer (qiaoxin136.r84gb4), which label themselves and run the whole job
+ * from 10+00 to 39+97. Each sheet is fitted to the ticks inside it: sheets
+ * 2 to 6 land within 0.4 ft, sheet 1 within 1.9 ft on its 7 ticks.
+ *
+ * Note the station POINT tileset (qiaoxin136.vssf6u, the one behind the
+ * nearest-station function) sits about 9.8 ft west of these ticks along the
+ * whole run. The ticks are the ones to trust here: they agree with the 20"
+ * sleeve surveyed at N 595511.90 E 877186.90 and printed on sheet 1, which
+ * the point tileset does not.
  *
  * Corners are in the order an image source wants: top-left, top-right,
  * bottom-right, bottom-left.
@@ -151,19 +156,21 @@ type PlanSheet = {
   readonly coords: SheetCorners;
 };
 
+const SHEET_PREFIX = "drawings/sw-136th-ave/";
+
 const SHEET_COORDS: ReadonlyArray<SheetCorners> = [
-  [[-80.3276678, 25.9707916], [-80.3270738, 25.9708058],
-   [-80.3270365, 25.9695249], [-80.3276305, 25.9695107]],
-  [[-80.3277309, 25.9720611], [-80.327136, 25.9720753],
-   [-80.3270987, 25.9707936], [-80.3276935, 25.9707795]],
-  [[-80.3277686, 25.973337], [-80.3271753, 25.9733511],
-   [-80.327138, 25.9720709], [-80.3277312, 25.9720568]],
-  [[-80.3278028, 25.974615], [-80.3272087, 25.9746291],
-   [-80.3271714, 25.9733475], [-80.3277654, 25.9733333]],
-  [[-80.3278377, 25.9758941], [-80.3272452, 25.9759083],
-   [-80.3272079, 25.9746273], [-80.3278003, 25.9746132]],
-  [[-80.327875, 25.9771706], [-80.3272833, 25.9771847],
-   [-80.327246, 25.9759045], [-80.3278377, 25.9758904]],
+  [[-80.3276632, 25.9707846], [-80.3270691, 25.9707987],
+   [-80.3270319, 25.9695178], [-80.3276260, 25.9695037]],
+  [[-80.3277009, 25.9720648], [-80.3271060, 25.9720789],
+   [-80.3270688, 25.9707972], [-80.3276637, 25.9707831]],
+  [[-80.3277383, 25.9733408], [-80.3271451, 25.9733548],
+   [-80.3271079, 25.9720747], [-80.3277011, 25.9720606]],
+  [[-80.3277735, 25.9746187], [-80.3271794, 25.9746328],
+   [-80.3271422, 25.9733511], [-80.3277363, 25.9733370]],
+  [[-80.3278080, 25.9758978], [-80.3272156, 25.9759119],
+   [-80.3271784, 25.9746310], [-80.3277708, 25.9746169]],
+  [[-80.3278448, 25.9771743], [-80.3272531, 25.9771884],
+   [-80.3272160, 25.9759082], [-80.3278076, 25.9758941]],
 ];
 
 const PLAN_SHEETS: ReadonlyArray<PlanSheet> = SHEET_COORDS.map((coords, i) => {
@@ -171,7 +178,7 @@ const PLAN_SHEETS: ReadonlyArray<PlanSheet> = SHEET_COORDS.map((coords, i) => {
   const tag = String(n).padStart(2, "0");
   return {
     n,
-    path: `drawings/sw-136th-ave/sheet-${tag}.png`,
+    path: `${SHEET_PREFIX}sheet-${tag}.png`,
     source: `miramar-sheet-${tag}`,
     layer: `miramar-sheet-${tag}-raster`,
     coords,
@@ -1757,20 +1764,33 @@ function App() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      // One listing says which sheets this environment actually holds, so
+      // the six URLs below are signed locally with nothing else to ask for.
+      // Checking each one over the network instead set six storage calls
+      // racing for credentials, and most came back 400 before Amplify
+      // retried them.
       const found: Record<string, string> = {};
-      await Promise.all(
-        PLAN_SHEETS.map(async (sheet) => {
-          try {
-            const { url } = await getUrl({
-              path: sheet.path,
-              options: { expiresIn: 3600, validateObjectExistence: true },
-            });
-            found[sheet.path] = url.toString();
-          } catch {
-            // Not in this environment's bucket; skip it.
-          }
-        })
-      );
+      let present: Set<string>;
+      try {
+        const { items } = await list({ path: SHEET_PREFIX });
+        present = new Set(items.map((item) => item.path));
+      } catch {
+        return; // Bucket unreachable: leave the button disabled.
+      }
+      if (cancelled) return;
+      for (const sheet of PLAN_SHEETS) {
+        if (!present.has(sheet.path)) continue;
+        try {
+          const { url } = await getUrl({
+            path: sheet.path,
+            options: { expiresIn: 3600 },
+          });
+          found[sheet.path] = url.toString();
+        } catch {
+          // Skip this one; the rest still draw.
+        }
+      }
+      if (cancelled) return;
       if (!cancelled) setSheetUrls(found);
     })();
     return () => {
@@ -1782,7 +1802,25 @@ function App() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
+    let cancelled = false;
 
+    const apply = () => {
+      if (cancelled) return;
+      // Switching basemap throws the layers away and reloads the style;
+      // adding a source to a half-loaded style throws, so wait it out.
+      if (!map.isStyleLoaded()) {
+        map.once("idle", apply);
+        return;
+      }
+      addSheets(map);
+    };
+    apply();
+    return () => {
+      cancelled = true;
+      map.off("idle", apply);
+    };
+
+    function addSheets(map: mapboxgl.Map) {
     for (const sheet of PLAN_SHEETS) {
       const url = sheetUrls[sheet.path];
       if (!url) continue;
@@ -1809,6 +1847,7 @@ function App() {
           showSheets ? "visible" : "none"
         );
       }
+    }
     }
   }, [sheetUrls, showSheets, mapReady, mapStyle]);
 
