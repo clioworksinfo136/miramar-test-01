@@ -1776,6 +1776,41 @@ function App() {
     return { saved, points: rows.length };
   }
 
+  /**
+   * Asks the backend which survey station a point is nearest and has it
+   * written onto the row. The stations live in the function's own bundle, so
+   * this is one call rather than anything the browser has to carry.
+   *
+   * A point saves whether or not this works, so a failure here is reported
+   * and nothing more: the row simply has no station yet.
+   */
+  async function assignNearestStation(
+    locationId: string,
+    lat: number,
+    lng: number
+  ): Promise<string | null> {
+    const res = await runRawGraphql(
+      `mutation NearestStation($lat: Float!, $lng: Float!, $locationId: ID) {
+        nearestStation(lat: $lat, lng: $lng, locationId: $locationId) {
+          ok
+          error
+          station
+          distanceFt
+          updated
+        }
+      }`,
+      { lat, lng, locationId }
+    );
+
+    if (res.errors?.length) return null;
+    const payload = res.data?.nearestStation as
+      | { ok?: boolean; station?: string | null; updated?: boolean }
+      | null
+      | undefined;
+    if (!payload?.ok || !payload.updated) return null;
+    return payload.station ?? null;
+  }
+
   async function saveLocationPoint(payload: {
     date: string;
     time: string | undefined;
@@ -1813,14 +1848,21 @@ function App() {
       payload.track,
       saved?.id
     );
+
+    const station = saved?.id
+      ? await assignNearestStation(saved.id, payload.lat, payload.lng)
+      : null;
+
     setSaving(false);
+
+    const where =
+      length === 0
+        ? `Saved as the first point of track ${payload.track}; length 0.`
+        : `Saved at ${length?.toFixed(2)} ft from the previous point in track ${payload.track} (${points} points).`;
 
     setNotice({
       kind: "ok",
-      text:
-        length === 0
-          ? `Saved as the first point of track ${payload.track}; length 0.`
-          : `Saved at ${length?.toFixed(2)} ft from the previous point in track ${payload.track} (${points} points).`,
+      text: station ? `${where} Station ${station}.` : where,
     });
     setPoint(null);
   }

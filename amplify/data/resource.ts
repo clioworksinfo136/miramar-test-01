@@ -1,5 +1,6 @@
 import { type ClientSchema, a, defineData } from "@aws-amplify/backend";
 import { computeTracks } from "../functions/compute-tracks/resource";
+import { nearestStation } from "../functions/nearest-station/resource";
 
 /*== SCHEMA ===============================================================
 Defines a "Location01" database table. The authorization rule below
@@ -120,6 +121,30 @@ const schema = a.schema({
     .mutation()
     .returns(a.ref("ComputeTracksResult"))
     .handler(a.handler.function(computeTracks))
+    .authorization((allow) => [allow.publicApiKey()]),
+
+  NearestStationResult: a.customType({
+    ok: a.boolean().required(),
+    error: a.string(),
+    // Chainage as the drawing writes it, e.g. "26+80".
+    station: a.string(),
+    stationFt: a.float(),
+    distanceFt: a.float(),
+    // Whether a Location01 row was written, which only happens when a
+    // locationId is passed.
+    updated: a.boolean(),
+  }),
+
+  nearestStation: a
+    .mutation()
+    .arguments({
+      lat: a.float().required(),
+      lng: a.float().required(),
+      // Omit it to ask which station a point is nearest without saving.
+      locationId: a.id(),
+    })
+    .returns(a.ref("NearestStationResult"))
+    .handler(a.handler.function(nearestStation))
     .authorization((allow) => [allow.publicApiKey()]),
 });
 
