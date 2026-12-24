@@ -3624,12 +3624,7 @@ function App() {
                   }, south to north along the run`
                 : "No plan sheets in this environment's bucket"
             }
-            onClick={() => {
-              // The sheets are survey drawings over aerial, so they only read
-              // against the imagery; switching for them saves a second click.
-              if (!showSheets) setMapStyle("satellite");
-              setShowSheets((on) => !on);
-            }}
+            onClick={() => setShowSheets((on) => !on)}
           >
             {sheetsReady.length ? `Drawings (${sheetsReady.length})` : "Drawings"}
           </button>
