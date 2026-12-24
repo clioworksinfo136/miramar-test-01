@@ -1777,37 +1777,37 @@ function App() {
   }
 
   /**
-   * Asks the backend which survey station a point is nearest and has it
-   * written onto the row. The stations live in the function's own bundle, so
-   * this is one call rather than anything the browser has to carry.
+   * Asks the backend which survey station a point is nearest to. The stations
+   * live in the function's own bundle, so this is one call rather than
+   * anything the browser has to carry.
    *
-   * A point saves whether or not this works, so a failure here is reported
-   * and nothing more: the row simply has no station yet.
+   * No locationId is passed: the function would write the row itself, but it
+   * writes straight to the table, which raises no subscription, so neither
+   * this screen nor anyone else's would show the station until a reload. The
+   * caller saves it through the API instead.
    */
-  async function assignNearestStation(
-    locationId: string,
+  async function nearestStationFor(
     lat: number,
     lng: number
   ): Promise<string | null> {
     const res = await runRawGraphql(
-      `mutation NearestStation($lat: Float!, $lng: Float!, $locationId: ID) {
-        nearestStation(lat: $lat, lng: $lng, locationId: $locationId) {
+      `mutation NearestStation($lat: Float!, $lng: Float!) {
+        nearestStation(lat: $lat, lng: $lng) {
           ok
           error
           station
           distanceFt
-          updated
         }
       }`,
-      { lat, lng, locationId }
+      { lat, lng }
     );
 
     if (res.errors?.length) return null;
     const payload = res.data?.nearestStation as
-      | { ok?: boolean; station?: string | null; updated?: boolean }
+      | { ok?: boolean; station?: string | null }
       | null
       | undefined;
-    if (!payload?.ok || !payload.updated) return null;
+    if (!payload?.ok) return null;
     return payload.station ?? null;
   }
 
@@ -1849,9 +1849,17 @@ function App() {
       saved?.id
     );
 
-    const station = saved?.id
-      ? await assignNearestStation(saved.id, payload.lat, payload.lng)
-      : null;
+    // A point saves whether or not this works: a failure leaves the row
+    // without a station rather than losing the point.
+    let station: string | null = null;
+    if (saved?.id) {
+      station = await nearestStationFor(payload.lat, payload.lng);
+      if (station) {
+        const { errors: stationErrors } =
+          await client.models.Location01.update({ id: saved.id, station });
+        if (stationErrors?.length) station = null;
+      }
+    }
 
     setSaving(false);
 
