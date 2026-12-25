@@ -14,8 +14,7 @@ export type DateRecordInput = {
   windy: boolean;
   rain: boolean;
   no_rain: boolean;
-  shift_day: boolean;
-  shift_night: boolean;
+  shift: Shift | null;
   remark: string | null;
   equipment: string | null;
 };
@@ -30,14 +29,14 @@ export const WEATHER_FLAGS = [
   ["no_rain", "No Rain"],
 ] as const;
 
-export const SHIFT_FLAGS = [
-  ["shift_day", "Day"],
-  ["shift_night", "Night"],
-] as const;
+/**
+ * The shift is one value, not two boxes that could both be ticked or both
+ * left blank. A record carries "Day", "Night", or nothing at all.
+ */
+export type Shift = "Day" | "Night";
+export const SHIFTS: ReadonlyArray<Shift> = ["Day", "Night"];
 
-type FlagKey =
-  | (typeof WEATHER_FLAGS)[number][0]
-  | (typeof SHIFT_FLAGS)[number][0];
+type FlagKey = (typeof WEATHER_FLAGS)[number][0];
 
 type DateFormModalProps = {
   date: string;
@@ -71,11 +70,14 @@ export function DateFormModal({
   );
   const [flags, setFlags] = useState<Record<FlagKey, boolean>>(() => {
     const seed = {} as Record<FlagKey, boolean>;
-    for (const [key] of [...WEATHER_FLAGS, ...SHIFT_FLAGS]) {
+    for (const [key] of WEATHER_FLAGS) {
       seed[key] = initialValues?.[key] ?? false;
     }
     return seed;
   });
+  const [shift, setShift] = useState<Shift | null>(
+    initialValues?.shift ?? null
+  );
   const [remark, setRemark] = useState(initialValues?.remark ?? "");
   const [equipment, setEquipment] = useState(initialValues?.equipment ?? "");
   const [submitting, setSubmitting] = useState(false);
@@ -113,8 +115,7 @@ export function DateFormModal({
       windy: flags.windy,
       rain: flags.rain,
       no_rain: flags.no_rain,
-      shift_day: flags.shift_day,
-      shift_night: flags.shift_night,
+      shift,
       remark: remark.trim() || null,
       equipment: equipment.trim() || null,
     });
@@ -205,16 +206,28 @@ export function DateFormModal({
           </fieldset>
           <fieldset className="date-modal__field date-modal__field--full date-modal__flags">
             <legend>Shift</legend>
-            {SHIFT_FLAGS.map(([key, label]) => (
-              <label key={key} className="date-modal__check">
+            {SHIFTS.map((value) => (
+              <label key={value} className="date-modal__check">
                 <input
-                  type="checkbox"
-                  checked={flags[key]}
-                  onChange={(e) => setFlag(key, e.target.checked)}
+                  type="radio"
+                  name="shift"
+                  checked={shift === value}
+                  onChange={() => setShift(value)}
                 />
-                {label}
+                {value}
               </label>
             ))}
+            {/* Radios cannot be unticked, and the field is optional, so the
+                blank state needs a choice of its own. */}
+            <label className="date-modal__check">
+              <input
+                type="radio"
+                name="shift"
+                checked={shift === null}
+                onChange={() => setShift(null)}
+              />
+              Not set
+            </label>
           </fieldset>
           <label className="date-modal__field date-modal__field--full">
             Equipment

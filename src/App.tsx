@@ -12,7 +12,6 @@ import {
 import { useAuthenticator } from "@aws-amplify/ui-react";
 import {
   DateFormModal,
-  SHIFT_FLAGS,
   WEATHER_FLAGS,
   type DateRecordInput,
 } from "./DateFormModal";
@@ -553,8 +552,7 @@ const DATE_VALUE_FIELDS = [
   "windy",
   "rain",
   "no_rain",
-  "shift_day",
-  "shift_night",
+  "shift",
   "equipment",
   "remark",
 ] as const;
@@ -3819,7 +3817,7 @@ function App() {
                       <td>{row.project_number ?? "—"}</td>
                       <td>{row.contract_number ?? "—"}</td>
                       <td>{flagSummary(row, WEATHER_FLAGS)}</td>
-                      <td>{flagSummary(row, SHIFT_FLAGS)}</td>
+                      <td>{row.shift ?? "\u2014"}</td>
                       <td>{row.equipment ?? "—"}</td>
                       <td>{row.remark ?? "—"}</td>
                       <td className="date-tab__actions">
@@ -3982,8 +3980,7 @@ function App() {
             windy: editingDateRow.windy ?? false,
             rain: editingDateRow.rain ?? false,
             no_rain: editingDateRow.no_rain ?? false,
-            shift_day: editingDateRow.shift_day ?? false,
-            shift_night: editingDateRow.shift_night ?? false,
+            shift: editingDateRow.shift ?? null,
             equipment: editingDateRow.equipment ?? "",
             remark: editingDateRow.remark ?? "",
           }}

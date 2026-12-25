@@ -83,8 +83,7 @@ const schema = a.schema({
       partly_cloudy: a.boolean(),
       rain: a.boolean(),
       no_rain: a.boolean(),
-      shift_day: a.boolean(),
-      shift_night: a.boolean(),
+      shift: a.enum(["Day", "Night"]),
       remark: a.string(),
       equipment: a.string(),
     })
