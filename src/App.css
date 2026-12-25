@@ -388,14 +388,32 @@ button.is-secondary {
 }
 
 .location-popup__upload-btn {
-  padding: 2px 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 6px;
   border-radius: 4px;
   border: 1px solid #c9bbe8;
   background-color: #f4f0fc;
   color: #5b3ea8;
-  font-size: 0.7rem;
-  font-weight: 500;
   cursor: pointer;
+}
+
+/* The icon carries no text, so the only sign an upload is running is the
+   button itself. */
+.location-popup__upload-btn.is-uploading {
+  animation: location-popup-upload-pulse 1s ease-in-out infinite;
+}
+
+@keyframes location-popup-upload-pulse {
+  50% { opacity: 0.3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .location-popup__upload-btn.is-uploading {
+    animation: none;
+    opacity: 0.5;
+  }
 }
 
 .location-popup__upload-btn:hover {
