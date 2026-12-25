@@ -14,7 +14,7 @@ export type DateRecordInput = {
   windy: boolean;
   rain: boolean;
   no_rain: boolean;
-  shift: Shift | null;
+  shift: Shift;
   remark: string | null;
   equipment: string | null;
 };
@@ -31,7 +31,8 @@ export const WEATHER_FLAGS = [
 
 /**
  * The shift is one value, not two boxes that could both be ticked or both
- * left blank. A record carries "Day", "Night", or nothing at all.
+ * left blank. The form always sets one, and Day is the default, so a blank
+ * shift only comes from a record saved before the field existed.
  */
 export type Shift = "Day" | "Night";
 export const SHIFTS: ReadonlyArray<Shift> = ["Day", "Night"];
@@ -75,9 +76,7 @@ export function DateFormModal({
     }
     return seed;
   });
-  const [shift, setShift] = useState<Shift | null>(
-    initialValues?.shift ?? null
-  );
+  const [shift, setShift] = useState<Shift>(initialValues?.shift ?? "Day");
   const [remark, setRemark] = useState(initialValues?.remark ?? "");
   const [equipment, setEquipment] = useState(initialValues?.equipment ?? "");
   const [submitting, setSubmitting] = useState(false);
@@ -217,17 +216,6 @@ export function DateFormModal({
                 {value}
               </label>
             ))}
-            {/* Radios cannot be unticked, and the field is optional, so the
-                blank state needs a choice of its own. */}
-            <label className="date-modal__check">
-              <input
-                type="radio"
-                name="shift"
-                checked={shift === null}
-                onChange={() => setShift(null)}
-              />
-              Not set
-            </label>
           </fieldset>
           <label className="date-modal__field date-modal__field--full">
             Equipment

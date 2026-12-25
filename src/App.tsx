@@ -3980,7 +3980,7 @@ function App() {
             windy: editingDateRow.windy ?? false,
             rain: editingDateRow.rain ?? false,
             no_rain: editingDateRow.no_rain ?? false,
-            shift: editingDateRow.shift ?? null,
+            shift: editingDateRow.shift ?? undefined,
             equipment: editingDateRow.equipment ?? "",
             remark: editingDateRow.remark ?? "",
           }}
