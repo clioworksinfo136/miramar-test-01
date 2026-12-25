@@ -912,8 +912,10 @@ function App() {
   // Whoever got through the sign-in wall. App only renders inside it, so
   // there is always someone here.
   const { user, signOut } = useAuthenticator((context) => [context.user]);
-  const signedInAs =
-    user?.signInDetails?.loginId ?? user?.username ?? "signed in";
+  // The login itself, for stamping records. signedInAs is only for the
+  // header and falls back to words that are nobody's name.
+  const signedInUser = user?.signInDetails?.loginId ?? user?.username ?? null;
+  const signedInAs = signedInUser ?? "signed in";
   const [typeDetails, setTypeDetails] = useState<TypeDetailRow[]>([]);
   const [entry, setEntry] = useState({
     date: new Date().toISOString().slice(0, 10),
@@ -947,6 +949,9 @@ function App() {
   } | null>(null);
   const [editingDateRow, setEditingDateRow] = useState<DateRow | null>(null);
   const [deletingDateId, setDeletingDateId] = useState<string | null>(null);
+  const [deletingLocationId, setDeletingLocationId] = useState<string | null>(
+    null
+  );
   const [pendingDatePrompt, setPendingDatePrompt] = useState<{
     date: string;
     track: number;
@@ -1987,6 +1992,46 @@ function App() {
     return { ok: true };
   }
 
+  /**
+   * A point's editor is its map popup, so Edit goes there and opens it
+   * rather than growing a second editor for the same fields. The map is
+   * only hidden behind the other tabs, never unmounted, so it is still
+   * there to fly.
+   */
+  function editLocationFromHistory(row: Location) {
+    setActiveTab("map");
+    const map = mapRef.current;
+    if (map && Number.isFinite(row.lng) && Number.isFinite(row.lat)) {
+      map.flyTo({ center: [row.lng, row.lat], zoom: 19, duration: 700 });
+    }
+    setPopupState({ id: row.id, container: document.createElement("div") });
+  }
+
+  async function handleDeleteLocationRow(row: Location) {
+    // A table row is a small target for something this final: the photos
+    // go with the point and the rest of the track is measured again.
+    const when = `${row.date}${row.time ? ` ${row.time}` : ""}`;
+    const ok = window.confirm(
+      `Delete the point on track ${row.track} from ${when}?\n\n` +
+        "Its photos go with it and the track is re-measured. " +
+        "This cannot be undone."
+    );
+    if (!ok) return;
+
+    setDeletingLocationId(row.id);
+    // The record's photo rows go with it, but their files in the bucket
+    // have to be cleared here, the way the popup's own Delete does.
+    const photos = await loadLocationPhotos(row.id).catch(() => []);
+    await Promise.all(
+      photos.map((item) => remove({ path: item.path }).catch(() => undefined))
+    );
+    const result = await deleteLocation(row.id, row.track);
+    setDeletingLocationId(null);
+    if (!result.ok) {
+      setNotice({ kind: "warn", text: result.error ?? "Delete failed." });
+    }
+  }
+
   const loadLocationPhotos = useCallback(async (locationId: string) => {
     if (!client.models.LocationPhoto) return [];
     const { data } = await client.models.LocationPhoto.list({
@@ -2132,6 +2177,7 @@ function App() {
       length: 0,
       lat: payload.lat,
       lng: payload.lng,
+      username: signedInUser,
     });
 
     if (errors?.length) {
@@ -3155,7 +3201,7 @@ function App() {
     <>
       <header className="page__header">
         <div className="page__title-group">
-          <h1 className="page__title">City of Miramar - Project</h1>
+          <h1 className="page__title">West WTP Capacity Expansion and Updates - Offsite Pipeline</h1>
           <hr className="page__rule" />
         </div>
         <div className="page__account">
@@ -3736,6 +3782,7 @@ function App() {
                         {cols.map((col) => (
                           <th key={col}>{col}</th>
                         ))}
+                        <th>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -3746,6 +3793,26 @@ function App() {
                             {cols.map((col) => (
                               <td key={col}>{historyCell(col, rec[col])}</td>
                             ))}
+                            <td className="date-tab__actions">
+                              <button
+                                type="button"
+                                className="date-tab__btn"
+                                disabled={deletingLocationId === row.id}
+                                onClick={() => editLocationFromHistory(row)}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                className="date-tab__btn date-tab__btn--del"
+                                disabled={deletingLocationId === row.id}
+                                onClick={() => handleDeleteLocationRow(row)}
+                              >
+                                {deletingLocationId === row.id
+                                  ? "Deleting\u2026"
+                                  : "Delete"}
+                              </button>
+                            </td>
                           </tr>
                         );
                       })}

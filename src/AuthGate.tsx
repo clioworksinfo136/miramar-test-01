@@ -25,7 +25,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
                   src="/miramar-logo.png"
                 />
                 <Heading className="auth-gate__title" level={1}>
-                  City of Miramar - Project
+                  West WTP Capacity Expansion and Updates - Offsite Pipeline
                 </Heading>
                 <hr className="auth-gate__rule" />
               </View>
@@ -34,7 +34,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           Footer() {
             return (
               <View className="auth-gate__footer">
-                City of Miramar - Project. Authorized use only.
+                West WTP Capacity Expansion and Updates - Offsite Pipeline. Authorized use only.
               </View>
             );
           },
