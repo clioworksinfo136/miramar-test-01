@@ -4,21 +4,27 @@ import type { Schema } from "../amplify/data/resource";
 type EquipmentRow = Schema["Equipment"]["type"];
 
 /**
- * One line of the form. Hours is held as text, not a number, so that a
- * half-typed "6." stays on screen instead of being rewritten under the
- * cursor. It is parsed once, on save.
+ * One line of the form. The numbers are held as text, not as numbers, so a
+ * half-typed value stays on screen instead of being rewritten under the
+ * cursor. They are parsed once, on save.
  */
 export type UsageEntry = {
   equipmentId: string;
   used: boolean;
-  hours: string;
+  standbyHours: string;
+  downHours: string;
+  crewNumber: string;
+  classification: string;
   comment: string;
 };
 
 export type UsageSeed = {
   equipmentId: string;
   used: boolean;
-  hours: number | null;
+  standbyHours: number | null;
+  downHours: number | null;
+  crewNumber: number | null;
+  classification: string | null;
   comment: string | null;
 };
 
@@ -40,6 +46,25 @@ function machineLabel(item: EquipmentRow) {
   return id || name || "(unnamed)";
 }
 
+function asText(value: number | null | undefined) {
+  return value === null || value === undefined ? "" : String(value);
+}
+
+/** Whole numbers only: the backing fields are integers, so 6.5 would be
+ *  rejected by the API rather than rounded. Blank is allowed throughout. */
+function badWhole(raw: string, max: number) {
+  if (raw.trim() === "") return false;
+  const value = Number(raw);
+  return !Number.isInteger(value) || value < 0 || value > max;
+}
+
+function sumOf(entries: ReadonlyArray<UsageEntry>, key: keyof UsageEntry) {
+  return entries.reduce((total, entry) => {
+    const value = Number.parseInt(String(entry[key]), 10);
+    return total + (Number.isFinite(value) ? value : 0);
+  }, 0);
+}
+
 export default function EquipmentUsageModal({
   date,
   equipment,
@@ -56,10 +81,10 @@ export default function EquipmentUsageModal({
       return {
         equipmentId: item.id,
         used: prior?.used ?? false,
-        hours:
-          prior?.hours === null || prior?.hours === undefined
-            ? ""
-            : String(prior.hours),
+        standbyHours: asText(prior?.standbyHours),
+        downHours: asText(prior?.downHours),
+        crewNumber: asText(prior?.crewNumber),
+        classification: prior?.classification ?? "",
         comment: prior?.comment ?? "",
       };
     });
@@ -73,27 +98,58 @@ export default function EquipmentUsageModal({
     );
   }
 
-  // Only machines marked used contribute to the totals: hours left on a
-  // machine that was then unticked are ignored, not silently counted.
-  const totals = useMemo(() => {
-    const usedEntries = entries.filter((entry) => entry.used);
-    const hours = usedEntries.reduce((sum, entry) => {
-      const value = Number.parseFloat(entry.hours);
-      return sum + (Number.isFinite(value) ? value : 0);
-    }, 0);
-    return { count: usedEntries.length, hours };
-  }, [entries]);
+  const totals = useMemo(
+    () => ({
+      used: entries.filter((entry) => entry.used).length,
+      standby: sumOf(entries, "standbyHours"),
+      down: sumOf(entries, "downHours"),
+      crew: sumOf(entries, "crewNumber"),
+    }),
+    [entries]
+  );
 
-  const badHours = entries.filter((entry) => {
-    if (!entry.used || entry.hours.trim() === "") return false;
-    const value = Number.parseFloat(entry.hours);
-    return !Number.isFinite(value) || value < 0 || value > 24;
-  });
+  // Which cells are out of range, so the offending input can be marked
+  // rather than the whole form just refusing to save.
+  const invalid = useMemo(() => {
+    const set = new Set<string>();
+    for (const entry of entries) {
+      if (badWhole(entry.standbyHours, 24))
+        set.add(`${entry.equipmentId}:standbyHours`);
+      if (badWhole(entry.downHours, 24))
+        set.add(`${entry.equipmentId}:downHours`);
+      if (badWhole(entry.crewNumber, 999))
+        set.add(`${entry.equipmentId}:crewNumber`);
+    }
+    return set;
+  }, [entries]);
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (badHours.length > 0) return;
+    if (invalid.size > 0) return;
     onSave(entries);
+  }
+
+  function numberCell(
+    item: EquipmentRow,
+    entry: UsageEntry,
+    key: "standbyHours" | "downHours" | "crewNumber",
+    label: string,
+    max: number
+  ) {
+    const bad = invalid.has(`${item.id}:${key}`);
+    return (
+      <input
+        type="number"
+        step="1"
+        min="0"
+        max={max}
+        value={entry[key]}
+        aria-label={`${machineLabel(item)} ${label}`}
+        aria-invalid={bad || undefined}
+        className={bad ? "usage-modal__input--bad" : undefined}
+        onChange={(e) => patch(item.id, { [key]: e.target.value })}
+      />
+    );
   }
 
   return (
@@ -106,8 +162,8 @@ export default function EquipmentUsageModal({
       <form className="date-modal usage-modal" onSubmit={handleSubmit}>
         <h2 className="date-modal__title">Equipment usage — {date}</h2>
         <p className="usage-modal__hint">
-          Tick every machine that worked, then give its hours. A machine on
-          site but idle is ticked with 0 hours.
+          Tick every machine that worked, then record its standby and down
+          hours and the crew on it. Hours are whole numbers.
         </p>
 
         {equipment.length === 0 ? (
@@ -121,9 +177,11 @@ export default function EquipmentUsageModal({
               <thead>
                 <tr>
                   <th>Equipment</th>
-                  <th>Capacity</th>
                   <th className="usage-modal__col-used">Used</th>
-                  <th className="usage-modal__col-hours">Hours</th>
+                  <th className="usage-modal__col-num">Standby h</th>
+                  <th className="usage-modal__col-num">Down h</th>
+                  <th className="usage-modal__col-num">Crew</th>
+                  <th>Classification</th>
                   <th>Comment</th>
                 </tr>
               </thead>
@@ -131,16 +189,12 @@ export default function EquipmentUsageModal({
                 {equipment.map((item) => {
                   const entry = entries.find((e) => e.equipmentId === item.id);
                   if (!entry) return null;
-                  const invalid = badHours.some(
-                    (bad) => bad.equipmentId === item.id
-                  );
                   return (
                     <tr
                       key={item.id}
                       className={entry.used ? "is-used" : undefined}
                     >
                       <td>{machineLabel(item)}</td>
-                      <td>{item.Capacity ?? "\u2014"}</td>
                       <td className="usage-modal__col-used">
                         <input
                           type="checkbox"
@@ -151,21 +205,29 @@ export default function EquipmentUsageModal({
                           }
                         />
                       </td>
-                      <td className="usage-modal__col-hours">
+                      <td className="usage-modal__col-num">
+                        {numberCell(
+                          item,
+                          entry,
+                          "standbyHours",
+                          "standby hours",
+                          24
+                        )}
+                      </td>
+                      <td className="usage-modal__col-num">
+                        {numberCell(item, entry, "downHours", "down hours", 24)}
+                      </td>
+                      <td className="usage-modal__col-num">
+                        {numberCell(item, entry, "crewNumber", "crew", 999)}
+                      </td>
+                      <td>
                         <input
-                          type="number"
-                          step="0.5"
-                          min="0"
-                          max="24"
-                          value={entry.hours}
-                          disabled={!entry.used}
-                          aria-label={`${machineLabel(item)} hours`}
-                          aria-invalid={invalid || undefined}
-                          className={
-                            invalid ? "usage-modal__input--bad" : undefined
-                          }
+                          type="text"
+                          value={entry.classification}
+                          placeholder="Operator, labourer…"
+                          aria-label={`${machineLabel(item)} crew classification`}
                           onChange={(e) =>
-                            patch(item.id, { hours: e.target.value })
+                            patch(item.id, { classification: e.target.value })
                           }
                         />
                       </td>
@@ -173,8 +235,7 @@ export default function EquipmentUsageModal({
                         <input
                           type="text"
                           value={entry.comment}
-                          disabled={!entry.used}
-                          placeholder={entry.used ? "What it did" : ""}
+                          placeholder="What it did"
                           aria-label={`${machineLabel(item)} comment`}
                           onChange={(e) =>
                             patch(item.id, { comment: e.target.value })
@@ -190,13 +251,16 @@ export default function EquipmentUsageModal({
         )}
 
         <p className="usage-modal__total">
-          {totals.count === 0
-            ? "Nothing marked used."
-            : `${totals.count} of ${equipment.length} used \u00b7 ${totals.hours} h total`}
+          {totals.used} of {equipment.length} used
+          {totals.standby > 0 && ` \u00b7 ${totals.standby} h standby`}
+          {totals.down > 0 && ` \u00b7 ${totals.down} h down`}
+          {totals.crew > 0 && ` \u00b7 ${totals.crew} crew`}
         </p>
 
-        {badHours.length > 0 && (
-          <p className="date-modal__error">Hours must be between 0 and 24.</p>
+        {invalid.size > 0 && (
+          <p className="date-modal__error">
+            Hours must be whole numbers from 0 to 24, and crew a whole number.
+          </p>
         )}
         {error && <p className="date-modal__error">{error}</p>}
 
@@ -206,7 +270,7 @@ export default function EquipmentUsageModal({
           </button>
           <button
             type="submit"
-            disabled={saving || equipment.length === 0 || badHours.length > 0}
+            disabled={saving || equipment.length === 0 || invalid.size > 0}
           >
             {saving ? "Saving\u2026" : "Save"}
           </button>

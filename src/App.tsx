@@ -2439,10 +2439,16 @@ function App() {
   function usageSummary(dateId: string) {
     const rows = usageByDate[dateId];
     if (!rows || rows.length === 0) return "\u2014";
-    const used = rows.filter((row) => row.used);
-    if (used.length === 0) return `none of ${rows.length}`;
-    const hours = used.reduce((sum, row) => sum + (row.hours ?? 0), 0);
-    return `${used.length} used \u00b7 ${hours} h`;
+    const used = rows.filter((row) => row.used).length;
+    const standby = rows.reduce((sum, row) => sum + (row.standbyhours ?? 0), 0);
+    const down = rows.reduce((sum, row) => sum + (row.downhours ?? 0), 0);
+    if (used === 0 && standby === 0 && down === 0) {
+      return `none of ${rows.length}`;
+    }
+    const parts = [`${used} used`];
+    if (standby > 0) parts.push(`${standby} h standby`);
+    if (down > 0) parts.push(`${down} h down`);
+    return parts.join(" \u00b7 ");
   }
 
   /**
@@ -2466,14 +2472,24 @@ function App() {
     );
     const problems: string[] = [];
 
+    // A blank box is "not recorded", so it is sent as null rather than
+    // collapsing to 0, which would read as a measured zero.
+    const whole = (raw: string) => {
+      const value = Number.parseInt(raw, 10);
+      return Number.isFinite(value) ? value : null;
+    };
+
     for (const entry of entries) {
-      const parsed = Number.parseFloat(entry.hours);
       const payload = {
         dateId: row.id,
         equipmentId: entry.equipmentId,
         used: entry.used,
-        hours: entry.used && Number.isFinite(parsed) ? parsed : null,
-        comment: entry.used ? entry.comment.trim() || null : null,
+        standbyhours: whole(entry.standbyHours),
+        downhours: whole(entry.downHours),
+        contracterworkforcesnumber: whole(entry.crewNumber),
+        contracterworkforceclassification:
+          entry.classification.trim() || null,
+        comment: entry.comment.trim() || null,
       };
       const { errors } = existing.has(entry.equipmentId)
         ? await usageModel.update(payload)
@@ -4153,7 +4169,10 @@ function App() {
           initial={(usageByDate[usageDateRow.id] ?? []).map((item) => ({
             equipmentId: item.equipmentId,
             used: item.used ?? false,
-            hours: item.hours ?? null,
+            standbyHours: item.standbyhours ?? null,
+            downHours: item.downhours ?? null,
+            crewNumber: item.contracterworkforcesnumber ?? null,
+            classification: item.contracterworkforceclassification ?? null,
             comment: item.comment ?? null,
           }))}
           saving={savingUsage}

@@ -108,8 +108,11 @@ const schema = a.schema({
       // "used" is not the same fact as "hours": a machine mobilised but idle
       // is used with 0 hours, which a missing row could never say.
       used: a.boolean().required().default(false),
-      hours: a.float(),
+      standbyhours: a.integer(),
+      downhours: a.integer(),
       comment: a.string(),
+      contracterworkforcesnumber: a.integer(),
+      contracterworkforceclassification: a.string(),
     })
     .identifier(["dateId", "equipmentId"])
     .authorization((allow) => [allow.publicApiKey()]),

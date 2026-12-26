@@ -1218,7 +1218,7 @@ button.is-secondary {
    Wider than the Date form: it is a grid of machines, not a column of
    fields, and the comment column needs room to be worth typing into. */
 .usage-modal {
-  width: min(760px, 95vw);
+  width: min(1040px, 96vw);
 }
 
 .usage-modal__hint {
@@ -1262,8 +1262,8 @@ button.is-secondary {
   text-align: center !important;
 }
 
-.usage-modal__col-hours {
-  width: 84px;
+.usage-modal__col-num {
+  width: 82px;
 }
 
 .usage-modal__table input[type="number"],
@@ -1276,7 +1276,7 @@ button.is-secondary {
 }
 
 .usage-modal__table input[type="text"] {
-  min-width: 190px;
+  min-width: 150px;
 }
 
 .usage-modal__table input:disabled {
