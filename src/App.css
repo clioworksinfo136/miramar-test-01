@@ -1213,3 +1213,91 @@ button.is-secondary {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* Equipment usage form ---------------------------------------------------
+   Wider than the Date form: it is a grid of machines, not a column of
+   fields, and the comment column needs room to be worth typing into. */
+.usage-modal {
+  width: min(760px, 95vw);
+}
+
+.usage-modal__hint {
+  margin: -4px 0 12px;
+  font-size: 0.78rem;
+  color: #6b7280;
+}
+
+.usage-modal__scroll {
+  overflow-x: auto;
+}
+
+.usage-modal__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.usage-modal__table th,
+.usage-modal__table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid #e5e7eb;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.usage-modal__table th {
+  font-weight: 600;
+  color: #4b5563;
+  background: #f9fafb;
+}
+
+/* A ticked row is the one carrying data, so it reads a shade stronger than
+   the machines that sat idle. */
+.usage-modal__table tr.is-used td {
+  background: #f6f3fd;
+}
+
+.usage-modal__col-used {
+  width: 54px;
+  text-align: center !important;
+}
+
+.usage-modal__col-hours {
+  width: 84px;
+}
+
+.usage-modal__table input[type="number"],
+.usage-modal__table input[type="text"] {
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  font: inherit;
+}
+
+.usage-modal__table input[type="text"] {
+  min-width: 190px;
+}
+
+.usage-modal__table input:disabled {
+  background: #f3f4f6;
+  color: #9ca3af;
+}
+
+.usage-modal__table input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.usage-modal__input--bad {
+  border-color: #dc2626 !important;
+  background: #fef2f2;
+}
+
+.usage-modal__total {
+  margin: 10px 0 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #4b5563;
+}

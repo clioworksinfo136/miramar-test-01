@@ -15,6 +15,9 @@ import {
   WEATHER_FLAGS,
   type DateRecordInput,
 } from "./DateFormModal";
+import EquipmentUsageModal, {
+  type UsageEntry,
+} from "./EquipmentUsageModal";
 import {
   type ComputedTrackRecord,
   type TrackComputePlan,
@@ -208,6 +211,7 @@ type TypeDetailRow = Schema["TypeDetail"]["type"];
 type CategoryRow = Schema["Category"]["type"];
 type DateRow = Schema["Date"]["type"];
 type EquipmentRow = Schema["Equipment"]["type"];
+type UsageRow = Schema["EquipmentUsage"]["type"];
 type TrackRow = Schema["Track"]["type"];
 
 const TRACK_BASE_COLUMNS = [
@@ -857,6 +861,14 @@ function App() {
   const [newEquipmentName, setNewEquipmentName] = useState("");
   const [addingEquipment, setAddingEquipment] = useState(false);
   const [equipmentError, setEquipmentError] = useState<string | null>(null);
+  // Usage rows grouped by the date they belong to, so the Date table can
+  // show a per-day summary without a query per row.
+  const [usageByDate, setUsageByDate] = useState<Record<string, UsageRow[]>>(
+    {}
+  );
+  const [usageDateRow, setUsageDateRow] = useState<DateRow | null>(null);
+  const [savingUsage, setSavingUsage] = useState(false);
+  const [usageError, setUsageError] = useState<string | null>(null);
   const [dateSort, setDateSort] = useState<{
     field: "date" | "temperature";
     dir: "desc" | "asc";
@@ -2371,11 +2383,112 @@ function App() {
 
   async function handleDeleteDateRow(id: string) {
     setDeletingDateId(id);
+    // Nothing cascades on the backend, so the day's usage rows are cleared
+    // here; left behind they would be unreachable rows pointing at no date.
+    const usageModel = client.models.EquipmentUsage;
+    if (usageModel) {
+      await Promise.all(
+        (usageByDate[id] ?? []).map((item) =>
+          usageModel
+            .delete({ dateId: item.dateId, equipmentId: item.equipmentId })
+            .catch(() => undefined)
+        )
+      );
+    }
     const { errors } = await client.models.Date.delete({ id });
     setDeletingDateId(null);
     if (!errors?.length) {
       setDateRows((current) => current.filter((item) => item.id !== id));
     }
+  }
+
+  // Every usage row in one pass. There is one row per machine per day, so
+  // this stays small; if it ever stops being small, it wants an index query
+  // on dateId instead.
+  useEffect(() => {
+    const usageModel = client.models.EquipmentUsage;
+    if (!usageModel) return;
+
+    let cancelled = false;
+    const load = () =>
+      usageModel.list({ limit: 1000 }).then(({ data }) => {
+        if (cancelled || !data) return;
+        const grouped: Record<string, UsageRow[]> = {};
+        for (const item of data) {
+          (grouped[item.dateId] ??= []).push(item);
+        }
+        setUsageByDate(grouped);
+      });
+
+    void load();
+    const subs = [
+      usageModel.onCreate().subscribe({ next: () => void load() }),
+      usageModel.onUpdate().subscribe({ next: () => void load() }),
+      usageModel.onDelete().subscribe({ next: () => void load() }),
+    ];
+    return () => {
+      cancelled = true;
+      subs.forEach((sub) => sub.unsubscribe());
+    };
+  }, []);
+
+  /**
+   * What the Date table shows in its Equipment column. A day with no rows
+   * reads as a dash, which is "nothing recorded" rather than "nothing ran".
+   */
+  function usageSummary(dateId: string) {
+    const rows = usageByDate[dateId];
+    if (!rows || rows.length === 0) return "\u2014";
+    const used = rows.filter((row) => row.used);
+    if (used.length === 0) return `none of ${rows.length}`;
+    const hours = used.reduce((sum, row) => sum + (row.hours ?? 0), 0);
+    return `${used.length} used \u00b7 ${hours} h`;
+  }
+
+  /**
+   * Saves a row for every machine, not only the ticked ones: a daily record
+   * is a statement about the whole fleet, so an untouched machine is written
+   * as not used rather than left silent.
+   */
+  async function handleSaveUsage(entries: UsageEntry[]) {
+    const row = usageDateRow;
+    const usageModel = client.models.EquipmentUsage;
+    if (!row || !usageModel) {
+      setUsageError("EquipmentUsage is not deployed yet.");
+      return;
+    }
+
+    setSavingUsage(true);
+    setUsageError(null);
+
+    const existing = new Set(
+      (usageByDate[row.id] ?? []).map((item) => item.equipmentId)
+    );
+    const problems: string[] = [];
+
+    for (const entry of entries) {
+      const parsed = Number.parseFloat(entry.hours);
+      const payload = {
+        dateId: row.id,
+        equipmentId: entry.equipmentId,
+        used: entry.used,
+        hours: entry.used && Number.isFinite(parsed) ? parsed : null,
+        comment: entry.used ? entry.comment.trim() || null : null,
+      };
+      const { errors } = existing.has(entry.equipmentId)
+        ? await usageModel.update(payload)
+        : await usageModel.create(payload);
+      if (errors?.length) {
+        problems.push(errors.map((e) => e.message).join("; "));
+      }
+    }
+
+    setSavingUsage(false);
+    if (problems.length > 0) {
+      setUsageError(problems.join(" | "));
+      return;
+    }
+    setUsageDateRow(null);
   }
 
   async function handleAddEquipment(event: React.FormEvent) {
@@ -3885,7 +3998,7 @@ function App() {
                       <td>{row.contract_number ?? "—"}</td>
                       <td>{flagSummary(row, WEATHER_FLAGS)}</td>
                       <td>{row.shift ?? "\u2014"}</td>
-                      <td>{row.equipment ?? "—"}</td>
+                      <td>{usageSummary(row.id)}</td>
                       <td>{row.remark ?? "—"}</td>
                       <td className="date-tab__actions">
                         <button
@@ -3894,6 +4007,16 @@ function App() {
                           onClick={() => setEditingDateRow(row)}
                         >
                           Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="date-tab__btn"
+                          onClick={() => {
+                            setUsageError(null);
+                            setUsageDateRow(row);
+                          }}
+                        >
+                          Equipment
                         </button>
                         <button
                           type="button"
@@ -4021,6 +4144,23 @@ function App() {
             </div>
           )}
         </div>
+      )}
+      {usageDateRow && (
+        <EquipmentUsageModal
+          key={usageDateRow.id}
+          date={usageDateRow.date ?? ""}
+          equipment={equipmentRows}
+          initial={(usageByDate[usageDateRow.id] ?? []).map((item) => ({
+            equipmentId: item.equipmentId,
+            used: item.used ?? false,
+            hours: item.hours ?? null,
+            comment: item.comment ?? null,
+          }))}
+          saving={savingUsage}
+          error={usageError}
+          onCancel={() => setUsageDateRow(null)}
+          onSave={handleSaveUsage}
+        />
       )}
       {pendingDatePrompt && (
         <DateFormModal
