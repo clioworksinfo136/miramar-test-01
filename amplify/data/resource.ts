@@ -86,6 +86,7 @@ const schema = a.schema({
       shift: a.enum(["Day", "Night"]),
       remark: a.string(),
       equipment: a.string(),
+      equipmentUsages: a.hasMany("EquipmentUsage", "dateId"),
     })
     .authorization((allow) => [allow.publicApiKey()]),
 
@@ -93,7 +94,24 @@ const schema = a.schema({
     .model({
       EquipmentID: a.string(),
       Equipment: a.string(),
+      Capacity: a.string(),
+      usages: a.hasMany("EquipmentUsage", "equipmentId"),
     })
+    .authorization((allow) => [allow.publicApiKey()]),
+
+  EquipmentUsage: a
+    .model({
+      dateId: a.id().required(),
+      dateRef: a.belongsTo("Date", "dateId"),
+      equipmentId: a.id().required(),
+      equipmentRef: a.belongsTo("Equipment", "equipmentId"),
+      // "used" is not the same fact as "hours": a machine mobilised but idle
+      // is used with 0 hours, which a missing row could never say.
+      used: a.boolean().required().default(false),
+      hours: a.float(),
+      comment: a.string(),
+    })
+    .identifier(["dateId", "equipmentId"])
     .authorization((allow) => [allow.publicApiKey()]),
 
   Track: a
