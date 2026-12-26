@@ -2445,7 +2445,7 @@ function App() {
     if (used === 0 && standby === 0 && down === 0) {
       return `none of ${rows.length}`;
     }
-    const parts = [`${used} used`];
+    const parts = [`${used} worked`];
     if (standby > 0) parts.push(`${standby} h standby`);
     if (down > 0) parts.push(`${down} h down`);
     return parts.join(" \u00b7 ");

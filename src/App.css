@@ -1218,7 +1218,7 @@ button.is-secondary {
    Wider than the Date form: it is a grid of machines, not a column of
    fields, and the comment column needs room to be worth typing into. */
 .usage-modal {
-  width: min(1040px, 96vw);
+  width: min(1100px, 97vw);
 }
 
 .usage-modal__hint {
@@ -1300,4 +1300,79 @@ button.is-secondary {
   font-size: 0.82rem;
   font-weight: 600;
   color: #4b5563;
+}
+
+/* The paper daily report ------------------------------------------------
+   Ruled on every side, grouped headers centred over their columns. The
+   point is that an inspector who knows the printed form recognises this
+   one without reading it. */
+.usage-sheet {
+  border: 1px solid #334155;
+}
+
+.usage-sheet th,
+.usage-sheet td {
+  border: 1px solid #334155;
+  padding: 3px 6px;
+  vertical-align: middle;
+}
+
+.usage-sheet thead th {
+  text-align: center;
+  background: #f1f5f9;
+  color: #1f2937;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+/* The two section titles carry the form's name, so they read larger than
+   the column labels under them. */
+.usage-sheet thead tr:first-child th {
+  font-size: 0.9rem;
+  letter-spacing: 0.01em;
+  background: #e6ebf2;
+}
+
+.usage-sheet__name {
+  text-align: center;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.usage-sheet__capacity {
+  text-align: center;
+  color: #6b7280;
+  min-width: 68px;
+}
+
+.usage-sheet__col-worked {
+  width: 60px;
+  text-align: center !important;
+}
+
+/* Inputs sit flush in their cell: the cell border is the field's outline,
+   the way a box on the printed form is. */
+.usage-sheet td input[type="number"],
+.usage-sheet td input[type="text"] {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  font: inherit;
+}
+
+.usage-sheet td input[type="number"] {
+  text-align: center;
+}
+
+.usage-sheet td input:focus {
+  outline: none;
+  border-color: #7c3aed;
+  background: #fff;
+}
+
+.usage-sheet td input[type="text"] {
+  min-width: 130px;
 }
