@@ -1376,3 +1376,26 @@ button.is-secondary {
 .usage-sheet td input[type="text"] {
   min-width: 130px;
 }
+
+/* Capacity is typed straight into the Equipment table, so the cell looks
+   like a cell until you put the cursor in it. */
+.equipment-capacity {
+  width: 100%;
+  min-width: 120px;
+  padding: 2px 5px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+
+.equipment-capacity:hover {
+  border-color: #d1d5db;
+}
+
+.equipment-capacity:focus {
+  outline: none;
+  border-color: #7c3aed;
+  background: #fff;
+}

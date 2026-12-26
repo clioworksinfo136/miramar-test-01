@@ -859,6 +859,12 @@ function App() {
   const [trackRows, setTrackRows] = useState<TrackRow[]>([]);
   const [newEquipmentId, setNewEquipmentId] = useState("");
   const [newEquipmentName, setNewEquipmentName] = useState("");
+  const [newEquipmentCapacity, setNewEquipmentCapacity] = useState("");
+  // Capacity is edited in the table itself. The draft holds what is being
+  // typed so a reload from the subscription cannot overwrite it mid-edit.
+  const [capacityDrafts, setCapacityDrafts] = useState<Record<string, string>>(
+    {}
+  );
   const [addingEquipment, setAddingEquipment] = useState(false);
   const [equipmentError, setEquipmentError] = useState<string | null>(null);
   // Usage rows grouped by the date they belong to, so the Date table can
@@ -2507,6 +2513,37 @@ function App() {
     setUsageDateRow(null);
   }
 
+  /**
+   * Machines already on record have no capacity, and the tab had no way to
+   * give them one, so the cell is editable in place. It writes on blur
+   * rather than on every keystroke.
+   */
+  async function handleCapacityBlur(row: EquipmentRow) {
+    const draft = capacityDrafts[row.id];
+    if (draft === undefined) return;
+    const next = draft.trim() || null;
+    setCapacityDrafts((current) => {
+      const rest = { ...current };
+      delete rest[row.id];
+      return rest;
+    });
+    if (next === (row.Capacity ?? null)) return;
+
+    const { errors } = await client.models.Equipment.update({
+      id: row.id,
+      Capacity: next,
+    });
+    if (errors?.length) {
+      setEquipmentError(errors.map((e) => e.message).join("; "));
+      return;
+    }
+    setEquipmentRows((current) =>
+      current.map((item) =>
+        item.id === row.id ? { ...item, Capacity: next } : item
+      )
+    );
+  }
+
   async function handleAddEquipment(event: React.FormEvent) {
     event.preventDefault();
     setEquipmentError(null);
@@ -2518,6 +2555,7 @@ function App() {
 
     const eqId = newEquipmentId.trim();
     const eqName = newEquipmentName.trim();
+    const eqCapacity = newEquipmentCapacity.trim();
     if (!eqId && !eqName) {
       setEquipmentError("Enter EquipmentID or Equipment.");
       return;
@@ -2527,6 +2565,7 @@ function App() {
     const { data, errors } = await client.models.Equipment.create({
       EquipmentID: eqId || null,
       Equipment: eqName || null,
+      Capacity: eqCapacity || null,
     });
     setAddingEquipment(false);
 
@@ -2548,6 +2587,7 @@ function App() {
     }
     setNewEquipmentId("");
     setNewEquipmentName("");
+    setNewEquipmentCapacity("");
   }
 
   async function listAllModelRows<T>(
@@ -4066,6 +4106,12 @@ function App() {
               value={newEquipmentName}
               onChange={(e) => setNewEquipmentName(e.target.value)}
             />
+            <input
+              type="text"
+              placeholder="Size or Capacity"
+              value={newEquipmentCapacity}
+              onChange={(e) => setNewEquipmentCapacity(e.target.value)}
+            />
             <button
               type="submit"
               className="is-toolbar"
@@ -4088,6 +4134,7 @@ function App() {
                   <tr>
                     <th>EquipmentID</th>
                     <th>Equipment</th>
+                    <th>Size or Capacity</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -4095,6 +4142,22 @@ function App() {
                     <tr key={row.id}>
                       <td>{row.EquipmentID ?? "—"}</td>
                       <td>{row.Equipment ?? "—"}</td>
+                      <td>
+                        <input
+                          type="text"
+                          className="equipment-capacity"
+                          placeholder="—"
+                          aria-label={`${row.EquipmentID ?? row.Equipment ?? "Equipment"} size or capacity`}
+                          value={capacityDrafts[row.id] ?? row.Capacity ?? ""}
+                          onChange={(e) =>
+                            setCapacityDrafts((current) => ({
+                              ...current,
+                              [row.id]: e.target.value,
+                            }))
+                          }
+                          onBlur={() => void handleCapacityBlur(row)}
+                        />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
