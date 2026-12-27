@@ -3287,7 +3287,7 @@ function App() {
       steps: [
         {
           state: "done",
-          text: `Step 0: Validated ${plan.computedTracks.length} track(s).`,
+          text: `Step 0: Validated ${plan.computedTracks.length} track(s).${plan.warnings.length ? ` Note: ${plan.warnings.join(" ")}` : ""}`,
         },
         {
           state: "running",
@@ -3314,7 +3314,7 @@ function App() {
       steps: [
         {
           state: "done",
-          text: `Step 0: Validated ${plan.computedTracks.length} track(s).`,
+          text: `Step 0: Validated ${plan.computedTracks.length} track(s).${plan.warnings.length ? ` Note: ${plan.warnings.join(" ")}` : ""}`,
         },
         {
           state: "done",
@@ -3337,7 +3337,7 @@ function App() {
       steps: [
         {
           state: "done",
-          text: `Step 0: Validated ${plan.computedTracks.length} track(s).`,
+          text: `Step 0: Validated ${plan.computedTracks.length} track(s).${plan.warnings.length ? ` Note: ${plan.warnings.join(" ")}` : ""}`,
         },
         {
           state: "done",
@@ -3369,7 +3369,7 @@ function App() {
       steps: [
         {
           state: "done",
-          text: `Step 0: Validated ${plan.computedTracks.length} track(s).`,
+          text: `Step 0: Validated ${plan.computedTracks.length} track(s).${plan.warnings.length ? ` Note: ${plan.warnings.join(" ")}` : ""}`,
         },
         {
           state: "done",

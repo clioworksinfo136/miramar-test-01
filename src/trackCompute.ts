@@ -63,6 +63,13 @@ export interface GeoJsonFeatureCollection {
 export interface TrackComputePlan {
   ok: boolean;
   errors: string[];
+  /**
+   * Tracks that are still short of points for their shape. They are not an
+   * error: a run being surveyed starts with one point. Such a track gets a
+   * Track row with a quantity of 0 and no line or area on the map until it
+   * has enough points.
+   */
+  warnings: string[];
   locationLengthUpdates: Array<{ id: string; length: number }>;
   allComputedLengths: Map<string, number>;
   computedTracks: ComputedTrackRecord[];
@@ -468,6 +475,7 @@ export function evaluateTrackCompute(
   }> = [];
 
   const errors: string[] = [];
+  const warnings: string[] = [];
 
   const exemptCategories = new Set(["fitting", "valve"]);
 
@@ -502,13 +510,16 @@ export function evaluateTrackCompute(
     // Step 0: a line needs 2 points, an area 3 - three corners already
     // enclose a polygon. Every point on the track counts, fittings and
     // valves included: they sit on the run and are surveyed along it.
+    // A track short of points is noted, not refused: refusing it used to
+    // stop every other track from being written too, so a single first
+    // point left the whole Track table empty.
     if (geometry === "line" && rows.length < 2) {
-      errors.push(
-        `Track ${trackNum} (geometry: line) has ${rows.length} point(s); needs at least 2 points.`
+      warnings.push(
+        `Track ${trackNum} (line) has ${rows.length} point; its length counts once a 2nd point is added.`
       );
     } else if (geometry === "area" && rows.length < 3) {
-      errors.push(
-        `Track ${trackNum} (geometry: area) has ${rows.length} point(s); needs at least 3 points.`
+      warnings.push(
+        `Track ${trackNum} (area) has ${rows.length} point(s); its area counts once it has 3.`
       );
     }
 
@@ -524,6 +535,7 @@ export function evaluateTrackCompute(
     return {
       ok: false,
       errors,
+      warnings,
       locationLengthUpdates: [],
       allComputedLengths: new Map(),
       computedTracks: [],
@@ -693,7 +705,9 @@ export function evaluateTrackCompute(
       }
     }
 
-    if (geometry === "line") {
+    // A shape that is not drawable yet - one point of a line, or under
+    // three of an area - is left off the map rather than written invalid.
+    if (geometry === "line" && rows.length >= 2) {
       lineGeoJson.features.push({
         type: "Feature",
         geometry: {
@@ -712,7 +726,7 @@ export function evaluateTrackCompute(
           totalprice,
         },
       });
-    } else if (geometry === "area") {
+    } else if (geometry === "area" && rows.length >= 3) {
       const ring: Array<[number, number]> = rows.map((r) => [r.lng, r.lat]);
       if (ring.length > 0) {
         const firstCoord = ring[0];
@@ -746,6 +760,7 @@ export function evaluateTrackCompute(
   return {
     ok: true,
     errors: [],
+    warnings,
     locationLengthUpdates,
     allComputedLengths,
     computedTracks,
