@@ -209,21 +209,27 @@ const FORCEMAIN_PREFIX = "drawings/forcemain/";
 // its aerial base against the eight raw water main sheets, which are already
 // registered: +47.2 ft north, -0.8 ft east of where the station labels alone
 // would put it.
+//
+// Across the run each sheet is then nudged west, 0.5 to 3.9 ft, to put the
+// FM line it draws onto centerline2, which the survey's own station points
+// follow to within half a foot. The nudge is sideways only, so it leaves
+// the along-the-run registration alone, and it brings the drawn line to
+// within a quarter of a foot of centerline2 on every sheet.
 const FORCEMAIN_COORDS: ReadonlyArray<SheetCorners> = [
-  [[-80.32769346, 25.97206379], [-80.32710227, 25.97207778],
-   [-80.32706523, 25.97079822], [-80.32765641, 25.97078424]],
-  [[-80.32773458, 25.97334075], [-80.32714421, 25.97335471],
-   [-80.32710715, 25.97207442], [-80.32769752, 25.97206046]],
-  [[-80.32777039, 25.97461813], [-80.32717919, 25.97463211],
-   [-80.32714217, 25.97335329], [-80.32773336, 25.97333931]],
-  [[-80.32780684, 25.97589525], [-80.32721645, 25.97590922],
-   [-80.32717943, 25.97463040], [-80.32776981, 25.97461644]],
-  [[-80.32784321, 25.97717282], [-80.32725281, 25.97718678],
-   [-80.32721582, 25.97590870], [-80.32780621, 25.97589474]],
-  [[-80.32788127, 25.97845212], [-80.32728760, 25.97846616],
-   [-80.32725056, 25.97718661], [-80.32784422, 25.97717257]],
-  [[-80.32788817, 25.97909718], [-80.32729613, 25.97911118],
-   [-80.32727759, 25.97847067], [-80.32786963, 25.97845666]],
+  [[-80.32770085, 25.97206338], [-80.32710966, 25.97207737],
+   [-80.32707262, 25.97079781], [-80.32766380, 25.97078383]],
+  [[-80.32773681, 25.97334070], [-80.32714644, 25.97335466],
+   [-80.32710938, 25.97207437], [-80.32769975, 25.97206041]],
+  [[-80.32777287, 25.97461807], [-80.32718167, 25.97463205],
+   [-80.32714465, 25.97335323], [-80.32773584, 25.97333925]],
+  [[-80.32780895, 25.97589520], [-80.32721856, 25.97590917],
+   [-80.32718154, 25.97463035], [-80.32777192, 25.97461639]],
+  [[-80.32784503, 25.97717278], [-80.32725463, 25.97718674],
+   [-80.32721764, 25.97590866], [-80.32780803, 25.97589470]],
+  [[-80.32788282, 25.97845208], [-80.32728915, 25.97846612],
+   [-80.32725211, 25.97718657], [-80.32784577, 25.97717253]],
+  [[-80.32790018, 25.97909689], [-80.32730814, 25.97911089],
+   [-80.32728960, 25.97847038], [-80.32788164, 25.97845637]],
 ];
 
 const FORCEMAIN_SHEETS: ReadonlyArray<PlanSheet> = FORCEMAIN_COORDS.map(
@@ -3906,14 +3912,16 @@ function App() {
               disabled={sheetsReady.length === 0}
               title={
                 sheetsReady.length
-                  ? `Plan sheets ${sheetsReady[0].n}-${
+                  ? `Raw water main sheets ${sheetsReady[0].n}-${
                       sheetsReady[sheetsReady.length - 1].n
                     }, south to north along the run`
-                  : "No plan sheets in this environment's bucket"
+                  : "No raw water main sheets in this environment's bucket"
               }
               onClick={() => setShowSheets((on) => !on)}
             >
-              {sheetsReady.length ? `Drawings (${sheetsReady.length})` : "Drawings"}
+              {sheetsReady.length
+                ? `Raw Water (${sheetsReady.length})`
+                : "Raw Water"}
             </button>
             <button
               type="button"
@@ -3929,8 +3937,8 @@ function App() {
               onClick={() => setShowForcemain((on) => !on)}
             >
               {forcemainReady.length
-                ? `Forcemain (${forcemainReady.length})`
-                : "Forcemain"}
+                ? `Force Main (${forcemainReady.length})`
+                : "Force Main"}
             </button>
           </div>
           {legendCategories.length > 0 && (
