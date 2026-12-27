@@ -1386,6 +1386,66 @@ button.is-secondary {
   min-width: 130px;
 }
 
+/* The machine picker fills its cell like the inputs do. */
+.usage-sheet__select {
+  width: 100%;
+  min-width: 190px;
+  padding: 2px 4px;
+  border: 1px solid #cbd5e1;
+  border-radius: 3px;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.usage-sheet__select:focus {
+  outline: none;
+  border-color: #7c3aed;
+}
+
+.usage-sheet__remove {
+  width: 28px;
+  text-align: center;
+  border-left-style: dashed !important;
+}
+
+.usage-sheet thead th.usage-sheet__remove {
+  background: transparent;
+}
+
+.usage-sheet__remove-btn {
+  border: none;
+  background: transparent;
+  color: #9ca3af;
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.usage-sheet__remove-btn:hover {
+  color: #dc2626;
+}
+
+.usage-sheet__add {
+  margin-top: 8px;
+  padding: 4px 12px;
+  border: 1px dashed #7c3aed;
+  border-radius: 6px;
+  background: #fff;
+  color: #6d28d9;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.usage-sheet__add:disabled {
+  border-color: #d1d5db;
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
 /* Capacity is typed straight into the Equipment table, so the cell looks
    like a cell until you put the cursor in it. */
 .equipment-capacity {

@@ -2537,9 +2537,9 @@ function App() {
   }
 
   /**
-   * Saves a row for every machine, not only the ticked ones: a daily record
-   * is a statement about the whole fleet, so an untouched machine is written
-   * as not used rather than left silent.
+   * Saves the machines listed on the form for this day. A machine that was
+   * saved before but has been taken off the form is deleted, so the day's
+   * record is exactly what the form showed.
    */
   async function handleSaveUsage(entries: UsageEntry[]) {
     const row = usageDateRow;
@@ -2555,7 +2555,19 @@ function App() {
     const existing = new Set(
       (usageByDate[row.id] ?? []).map((item) => item.equipmentId)
     );
+    const listed = new Set(entries.map((entry) => entry.equipmentId));
     const problems: string[] = [];
+
+    for (const equipmentId of existing) {
+      if (listed.has(equipmentId)) continue;
+      const { errors } = await usageModel.delete({
+        dateId: row.id,
+        equipmentId,
+      });
+      if (errors?.length) {
+        problems.push(errors.map((e) => e.message).join("; "));
+      }
+    }
 
     // A blank box is "not recorded", so it is sent as null rather than
     // collapsing to 0, which would read as a measured zero.
@@ -2571,9 +2583,6 @@ function App() {
         used: entry.used,
         standbyhours: whole(entry.standbyHours),
         downhours: whole(entry.downHours),
-        contracterworkforcesnumber: whole(entry.crewNumber),
-        contracterworkforceclassification:
-          entry.classification.trim() || null,
         comment: entry.comment.trim() || null,
       };
       const { errors } = existing.has(entry.equipmentId)
@@ -4334,8 +4343,6 @@ function App() {
             used: item.used ?? false,
             standbyHours: item.standbyhours ?? null,
             downHours: item.downhours ?? null,
-            crewNumber: item.contracterworkforcesnumber ?? null,
-            classification: item.contracterworkforceclassification ?? null,
             comment: item.comment ?? null,
           }))}
           saving={savingUsage}

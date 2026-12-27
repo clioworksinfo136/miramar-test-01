@@ -111,8 +111,6 @@ const schema = a.schema({
       standbyhours: a.integer(),
       downhours: a.integer(),
       comment: a.string(),
-      contracterworkforcesnumber: a.integer(),
-      contracterworkforceclassification: a.string(),
     })
     .identifier(["dateId", "equipmentId"])
     .authorization((allow) => [allow.publicApiKey()]),
