@@ -1,0 +1,403 @@
+{
+  "project": "West WTP Capacity Expansion and Updates - Offsite Pipeline",
+  "subject": "Georeference for plan sheets 1-8, SW 136th Avenue",
+  "generated": "2026-12-25",
+  "cornerOrder": "topLeft, topRight, bottomRight, bottomLeft (lng, lat)",
+  "cornersCrs": "EPSG:4326 (WGS 84)",
+  "affineCrs": "EPSG:2236 (NAD83 / Florida East, US survey feet)",
+  "affineFormula": "E,N = originEN + exPerPixelX*px + eyPerPixelY*py   (px right, py DOWN from top-left)",
+  "scalePxPerFoot": 3.7338,
+  "imageUpBearingDegFromGridNorth": -1.798,
+  "note": "All eight share one scale and one rotation: the sheets are a single rigid strip, each tied to the ground independently by the station ticks inside it.",
+  "sheets": [
+    {
+      "sheet": 1,
+      "file": "sheet-01.png",
+      "widthPx": 729,
+      "heightPx": 1739,
+      "cornersWgs84": {
+        "topLeft": [
+          -80.3276632,
+          25.9707846
+        ],
+        "topRight": [
+          -80.3270691,
+          25.9707987
+        ],
+        "bottomRight": [
+          -80.3270319,
+          25.9695178
+        ],
+        "bottomLeft": [
+          -80.327626,
+          25.9695037
+        ]
+      },
+      "affineEpsg2236": {
+        "originEN": [
+          877053.5751,
+          595639.625
+        ],
+        "exPerPixelX": [
+          0.26769175,
+          0.00840484
+        ],
+        "eyPerPixelY": [
+          0.00840484,
+          -0.26769175
+        ]
+      },
+      "stationSpan": [
+        "10+00.00",
+        "11+20.00"
+      ],
+      "controlTicksInside": 7,
+      "worstLateralResidualFt": 1.06
+    },
+    {
+      "sheet": 2,
+      "file": "sheet-02.png",
+      "widthPx": 730,
+      "heightPx": 1740,
+      "cornersWgs84": {
+        "topLeft": [
+          -80.3277009,
+          25.9720648
+        ],
+        "topRight": [
+          -80.327106,
+          25.9720789
+        ],
+        "bottomRight": [
+          -80.3270688,
+          25.9707972
+        ],
+        "bottomLeft": [
+          -80.3276637,
+          25.9707831
+        ]
+      },
+      "affineEpsg2236": {
+        "originEN": [
+          877038.7911,
+          596104.8494
+        ],
+        "exPerPixelX": [
+          0.26769175,
+          0.00840484
+        ],
+        "eyPerPixelY": [
+          0.00840484,
+          -0.26769175
+        ]
+      },
+      "stationSpan": [
+        "11+40.00",
+        "16+00.00"
+      ],
+      "controlTicksInside": 24,
+      "worstLateralResidualFt": 0.3
+    },
+    {
+      "sheet": 3,
+      "file": "sheet-03.png",
+      "widthPx": 728,
+      "heightPx": 1738,
+      "cornersWgs84": {
+        "topLeft": [
+          -80.3277383,
+          25.9733408
+        ],
+        "topRight": [
+          -80.3271451,
+          25.9733548
+        ],
+        "bottomRight": [
+          -80.3271079,
+          25.9720747
+        ],
+        "bottomLeft": [
+          -80.3277011,
+          25.9720606
+        ]
+      },
+      "affineEpsg2236": {
+        "originEN": [
+          877024.1206,
+          596568.5809
+        ],
+        "exPerPixelX": [
+          0.26769175,
+          0.00840484
+        ],
+        "eyPerPixelY": [
+          0.00840484,
+          -0.26769175
+        ]
+      },
+      "stationSpan": [
+        "16+00.00",
+        "20+60.00"
+      ],
+      "controlTicksInside": 24,
+      "worstLateralResidualFt": 0.34
+    },
+    {
+      "sheet": 4,
+      "file": "sheet-04.png",
+      "widthPx": 729,
+      "heightPx": 1740,
+      "cornersWgs84": {
+        "topLeft": [
+          -80.3277735,
+          25.9746187
+        ],
+        "topRight": [
+          -80.3271794,
+          25.9746328
+        ],
+        "bottomRight": [
+          -80.3271422,
+          25.9733511
+        ],
+        "bottomLeft": [
+          -80.3277363,
+          25.973337
+        ]
+      },
+      "affineEpsg2236": {
+        "originEN": [
+          877010.1694,
+          597032.999
+        ],
+        "exPerPixelX": [
+          0.26769175,
+          0.00840484
+        ],
+        "eyPerPixelY": [
+          0.00840484,
+          -0.26769175
+        ]
+      },
+      "stationSpan": [
+        "20+80.00",
+        "25+20.00"
+      ],
+      "controlTicksInside": 23,
+      "worstLateralResidualFt": 0.31
+    },
+    {
+      "sheet": 5,
+      "file": "sheet-05.png",
+      "widthPx": 727,
+      "heightPx": 1739,
+      "cornersWgs84": {
+        "topLeft": [
+          -80.327808,
+          25.9758978
+        ],
+        "topRight": [
+          -80.3272156,
+          25.9759119
+        ],
+        "bottomRight": [
+          -80.3271784,
+          25.974631
+        ],
+        "bottomLeft": [
+          -80.3277708,
+          25.9746169
+        ]
+      },
+      "affineEpsg2236": {
+        "originEN": [
+          876996.4479,
+          597497.8794
+        ],
+        "exPerPixelX": [
+          0.26769175,
+          0.00840484
+        ],
+        "eyPerPixelY": [
+          0.00840484,
+          -0.26769175
+        ]
+      },
+      "stationSpan": [
+        "25+40.00",
+        "29+80.00"
+      ],
+      "controlTicksInside": 23,
+      "worstLateralResidualFt": 0.27
+    },
+    {
+      "sheet": 6,
+      "file": "sheet-06.png",
+      "widthPx": 726,
+      "heightPx": 1738,
+      "cornersWgs84": {
+        "topLeft": [
+          -80.3278448,
+          25.9771743
+        ],
+        "topRight": [
+          -80.3272531,
+          25.9771884
+        ],
+        "bottomRight": [
+          -80.327216,
+          25.9759082
+        ],
+        "bottomLeft": [
+          -80.3278076,
+          25.9758941
+        ]
+      },
+      "affineEpsg2236": {
+        "originEN": [
+          876981.9866,
+          597961.7783
+        ],
+        "exPerPixelX": [
+          0.26769175,
+          0.00840484
+        ],
+        "eyPerPixelY": [
+          0.00840484,
+          -0.26769175
+        ]
+      },
+      "stationSpan": [
+        "30+00.00",
+        "34+40.00"
+      ],
+      "controlTicksInside": 23,
+      "worstLateralResidualFt": 0.29
+    },
+    {
+      "sheet": 7,
+      "file": "sheet-07.png",
+      "widthPx": 727,
+      "heightPx": 1738,
+      "cornersWgs84": {
+        "topLeft": [
+          -80.3278809,
+          25.9784537
+        ],
+        "topRight": [
+          -80.3272884,
+          25.9784678
+        ],
+        "bottomRight": [
+          -80.3272512,
+          25.9771876
+        ],
+        "bottomLeft": [
+          -80.3278437,
+          25.9771735
+        ]
+      },
+      "affineEpsg2236": {
+        "originEN": [
+          876967.7307,
+          598426.7421
+        ],
+        "exPerPixelX": [
+          0.26769175,
+          0.00840484
+        ],
+        "eyPerPixelY": [
+          0.00840484,
+          -0.26769175
+        ]
+      },
+      "stationSpan": [
+        "34+60.00",
+        "39+20.00"
+      ],
+      "controlTicksInside": 24,
+      "worstLateralResidualFt": 0.43
+    },
+    {
+      "sheet": 8,
+      "file": "sheet-08.png",
+      "widthPx": 757,
+      "heightPx": 874,
+      "cornersWgs84": {
+        "topLeft": [
+          -80.3278984,
+          25.9790986
+        ],
+        "topRight": [
+          -80.3272814,
+          25.9791132
+        ],
+        "bottomRight": [
+          -80.3272627,
+          25.9784695
+        ],
+        "bottomLeft": [
+          -80.3278797,
+          25.9784548
+        ]
+      },
+      "affineEpsg2236": {
+        "originEN": [
+          876960.7876,
+          598661.1077
+        ],
+        "exPerPixelX": [
+          0.26769175,
+          0.00840484
+        ],
+        "eyPerPixelY": [
+          0.00840484,
+          -0.26769175
+        ]
+      },
+      "stationSpan": [
+        "39+40.00",
+        "39+97.00"
+      ],
+      "controlTicksInside": 4,
+      "worstLateralResidualFt": 0.26
+    }
+  ],
+  "joinQuality": [
+    {
+      "join": "1/2",
+      "lateralStepFt": 0.04,
+      "edgeGapFt": 0.58
+    },
+    {
+      "join": "2/3",
+      "lateralStepFt": 0.11,
+      "edgeGapFt": 1.52
+    },
+    {
+      "join": "3/4",
+      "lateralStepFt": 0.04,
+      "edgeGapFt": 1.52
+    },
+    {
+      "join": "4/5",
+      "lateralStepFt": -0.34,
+      "edgeGapFt": 1.1
+    },
+    {
+      "join": "5/6",
+      "lateralStepFt": -0.51,
+      "edgeGapFt": 1.36
+    },
+    {
+      "join": "6/7",
+      "lateralStepFt": 0.73,
+      "edgeGapFt": 0.45
+    },
+    {
+      "join": "7/8",
+      "lateralStepFt": 0.12,
+      "edgeGapFt": 0.57
+    }
+  ]
+}
