@@ -160,6 +160,7 @@ type PlanSheet = {
   readonly source: string;
   readonly layer: string;
   readonly coords: SheetCorners;
+  readonly set: "plan" | "forcemain";
 };
 
 const SHEET_PREFIX = "drawings/sw-136th-ave/";
@@ -192,8 +193,58 @@ const PLAN_SHEETS: ReadonlyArray<PlanSheet> = SHEET_COORDS.map((coords, i) => {
     source: `miramar-sheet-${tag}`,
     layer: `miramar-sheet-${tag}-raster`,
     coords,
+    set: "plan",
   };
 });
+
+const FORCEMAIN_PREFIX = "drawings/forcemain/";
+
+// The force main sheets, south to north. Scale 3.7314 px/ft with the strip
+// turned -1.794 deg from grid north, both read off the station labels
+// printed on the sheets; that fixes the sheets across the corridor to under
+// a foot, and their edges meet within a foot of each other.
+//
+// Along the run it does not, because this series carries its own stationing,
+// about 47 ft off the raw water main's. So the set is positioned by matching
+// its aerial base against the eight raw water main sheets, which are already
+// registered: +47.2 ft north, -0.8 ft east of where the station labels alone
+// would put it.
+const FORCEMAIN_COORDS: ReadonlyArray<SheetCorners> = [
+  [[-80.32769346, 25.97206379], [-80.32710227, 25.97207778],
+   [-80.32706523, 25.97079822], [-80.32765641, 25.97078424]],
+  [[-80.32773458, 25.97334075], [-80.32714421, 25.97335471],
+   [-80.32710715, 25.97207442], [-80.32769752, 25.97206046]],
+  [[-80.32777039, 25.97461813], [-80.32717919, 25.97463211],
+   [-80.32714217, 25.97335329], [-80.32773336, 25.97333931]],
+  [[-80.32780684, 25.97589525], [-80.32721645, 25.97590922],
+   [-80.32717943, 25.97463040], [-80.32776981, 25.97461644]],
+  [[-80.32784321, 25.97717282], [-80.32725281, 25.97718678],
+   [-80.32721582, 25.97590870], [-80.32780621, 25.97589474]],
+  [[-80.32788127, 25.97845212], [-80.32728760, 25.97846616],
+   [-80.32725056, 25.97718661], [-80.32784422, 25.97717257]],
+  [[-80.32788817, 25.97909718], [-80.32729613, 25.97911118],
+   [-80.32727759, 25.97847067], [-80.32786963, 25.97845666]],
+];
+
+const FORCEMAIN_SHEETS: ReadonlyArray<PlanSheet> = FORCEMAIN_COORDS.map(
+  (coords, i) => {
+    const n = i + 1;
+    const tag = String(n).padStart(2, "0");
+    return {
+      n,
+      path: `${FORCEMAIN_PREFIX}forcemain-${tag}.png`,
+      source: `miramar-forcemain-${tag}`,
+      layer: `miramar-forcemain-${tag}-raster`,
+      coords,
+      set: "forcemain",
+    };
+  }
+);
+
+const ALL_SHEETS: ReadonlyArray<PlanSheet> = [
+  ...PLAN_SHEETS,
+  ...FORCEMAIN_SHEETS,
+];
 
 const FITTING_SOURCE = "miramar-water-fitting-tiles";
 const FITTING_LAYER = "miramar-water-fitting-tiles-line";
@@ -886,16 +937,25 @@ function App() {
   // first value.
   const [sheetUrls, setSheetUrls] = useState<Record<string, string>>({});
   const [showSheets, setShowSheets] = useState(false);
+  const [showForcemain, setShowForcemain] = useState(false);
   const sheetUrlsRef = useRef<Record<string, string>>({});
   const showSheetsRef = useRef(false);
+  const showForcemainRef = useRef(false);
   useEffect(() => {
     sheetUrlsRef.current = sheetUrls;
   }, [sheetUrls]);
   useEffect(() => {
     showSheetsRef.current = showSheets;
   }, [showSheets]);
+  useEffect(() => {
+    showForcemainRef.current = showForcemain;
+  }, [showForcemain]);
   const sheetsReady = useMemo(
     () => PLAN_SHEETS.filter((sheet) => sheetUrls[sheet.path]),
+    [sheetUrls]
+  );
+  const forcemainReady = useMemo(
+    () => FORCEMAIN_SHEETS.filter((sheet) => sheetUrls[sheet.path]),
     [sheetUrls]
   );
   const appliedStyleRef = useRef<MapStyleKey>("streets");
@@ -1031,7 +1091,7 @@ function App() {
 
     const ensureCustomLayers = () => {
       // First, so they land under the line work and the survey points.
-      for (const sheet of PLAN_SHEETS) {
+      for (const sheet of ALL_SHEETS) {
         const url = sheetUrlsRef.current[sheet.path];
         if (!url || map.getSource(sheet.source)) continue;
         map.addSource(sheet.source, {
@@ -1044,7 +1104,13 @@ function App() {
           type: "raster",
           source: sheet.source,
           layout: {
-            visibility: showSheetsRef.current ? "visible" : "none",
+            visibility: (
+              sheet.set === "forcemain"
+                ? showForcemainRef.current
+                : showSheetsRef.current
+            )
+              ? "visible"
+              : "none",
           },
           paint: { "raster-opacity": 0.85, "raster-fade-duration": 0 },
         });
@@ -1801,13 +1867,18 @@ function App() {
       const found: Record<string, string> = {};
       let present: Set<string>;
       try {
-        const { items } = await list({ path: SHEET_PREFIX });
-        present = new Set(items.map((item) => item.path));
+        const listings = await Promise.all([
+          list({ path: SHEET_PREFIX }),
+          list({ path: FORCEMAIN_PREFIX }),
+        ]);
+        present = new Set(
+          listings.flatMap(({ items }) => items.map((item) => item.path))
+        );
       } catch {
-        return; // Bucket unreachable: leave the button disabled.
+        return; // Bucket unreachable: leave the buttons disabled.
       }
       if (cancelled) return;
-      for (const sheet of PLAN_SHEETS) {
+      for (const sheet of ALL_SHEETS) {
         if (!present.has(sheet.path)) continue;
         try {
           const { url } = await getUrl({
@@ -1850,7 +1921,7 @@ function App() {
     };
 
     function addSheets(map: mapboxgl.Map) {
-    for (const sheet of PLAN_SHEETS) {
+    for (const sheet of ALL_SHEETS) {
       const url = sheetUrls[sheet.path];
       if (!url) continue;
       if (!map.getSource(sheet.source)) {
@@ -1873,12 +1944,14 @@ function App() {
         map.setLayoutProperty(
           sheet.layer,
           "visibility",
-          showSheets ? "visible" : "none"
+          (sheet.set === "forcemain" ? showForcemain : showSheets)
+            ? "visible"
+            : "none"
         );
       }
     }
     }
-  }, [sheetUrls, showSheets, mapReady, mapStyle]);
+  }, [sheetUrls, showSheets, showForcemain, mapReady, mapStyle]);
 
   // Mark the spot the user clicked until it is saved or dismissed.
   useEffect(() => {
@@ -3840,6 +3913,23 @@ function App() {
             onClick={() => setShowSheets((on) => !on)}
           >
             {sheetsReady.length ? `Drawings (${sheetsReady.length})` : "Drawings"}
+          </button>
+          <button
+            type="button"
+            className={`map-sheet-toggle${showForcemain ? " is-active" : ""}`}
+            disabled={forcemainReady.length === 0}
+            title={
+              forcemainReady.length
+                ? `Force main sheets ${forcemainReady[0].n}-${
+                    forcemainReady[forcemainReady.length - 1].n
+                  }, south to north along the run`
+                : "No force main sheets in this environment's bucket"
+            }
+            onClick={() => setShowForcemain((on) => !on)}
+          >
+            {forcemainReady.length
+              ? `Forcemain (${forcemainReady.length})`
+              : "Forcemain"}
           </button>
           {legendCategories.length > 0 && (
             <div className="map-legend" aria-label="Category colors">
