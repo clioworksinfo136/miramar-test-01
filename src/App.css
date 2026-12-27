@@ -1188,12 +1188,21 @@ button.is-secondary {
 /* The plan-sheet toggle gets its own pill just above the basemap buttons:
    it turns an overlay on, which is a different thing from picking a
    basemap, and it needs the same lift above the canvas to be clickable. */
-.map-sheet-toggle {
+/* The drawing toggles sit in one row, so a second set does not land on
+   top of the first. */
+.map-sheet-toggles {
   position: absolute;
   bottom: 44px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 2;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.map-sheet-toggle {
   padding: 4px 10px;
   border: 0;
   border-radius: 8px;

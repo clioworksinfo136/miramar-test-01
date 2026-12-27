@@ -3899,38 +3899,40 @@ function App() {
               Satellite
             </button>
           </div>
-          <button
-            type="button"
-            className={`map-sheet-toggle${showSheets ? " is-active" : ""}`}
-            disabled={sheetsReady.length === 0}
-            title={
-              sheetsReady.length
-                ? `Plan sheets ${sheetsReady[0].n}-${
-                    sheetsReady[sheetsReady.length - 1].n
-                  }, south to north along the run`
-                : "No plan sheets in this environment's bucket"
-            }
-            onClick={() => setShowSheets((on) => !on)}
-          >
-            {sheetsReady.length ? `Drawings (${sheetsReady.length})` : "Drawings"}
-          </button>
-          <button
-            type="button"
-            className={`map-sheet-toggle${showForcemain ? " is-active" : ""}`}
-            disabled={forcemainReady.length === 0}
-            title={
-              forcemainReady.length
-                ? `Force main sheets ${forcemainReady[0].n}-${
-                    forcemainReady[forcemainReady.length - 1].n
-                  }, south to north along the run`
-                : "No force main sheets in this environment's bucket"
-            }
-            onClick={() => setShowForcemain((on) => !on)}
-          >
-            {forcemainReady.length
-              ? `Forcemain (${forcemainReady.length})`
-              : "Forcemain"}
-          </button>
+          <div className="map-sheet-toggles">
+            <button
+              type="button"
+              className={`map-sheet-toggle${showSheets ? " is-active" : ""}`}
+              disabled={sheetsReady.length === 0}
+              title={
+                sheetsReady.length
+                  ? `Plan sheets ${sheetsReady[0].n}-${
+                      sheetsReady[sheetsReady.length - 1].n
+                    }, south to north along the run`
+                  : "No plan sheets in this environment's bucket"
+              }
+              onClick={() => setShowSheets((on) => !on)}
+            >
+              {sheetsReady.length ? `Drawings (${sheetsReady.length})` : "Drawings"}
+            </button>
+            <button
+              type="button"
+              className={`map-sheet-toggle${showForcemain ? " is-active" : ""}`}
+              disabled={forcemainReady.length === 0}
+              title={
+                forcemainReady.length
+                  ? `Force main sheets ${forcemainReady[0].n}-${
+                      forcemainReady[forcemainReady.length - 1].n
+                    }, south to north along the run`
+                  : "No force main sheets in this environment's bucket"
+              }
+              onClick={() => setShowForcemain((on) => !on)}
+            >
+              {forcemainReady.length
+                ? `Forcemain (${forcemainReady.length})`
+                : "Forcemain"}
+            </button>
+          </div>
           {legendCategories.length > 0 && (
             <div className="map-legend" aria-label="Category colors">
               {legendCategories.map((cat) => (
