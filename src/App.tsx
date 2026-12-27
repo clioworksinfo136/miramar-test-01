@@ -18,6 +18,7 @@ import {
 import EquipmentUsageModal, {
   type UsageEntry,
 } from "./EquipmentUsageModal";
+import WorkforceModal, { type WorkforceLine } from "./WorkforceModal";
 import {
   type ComputedTrackRecord,
   type TrackComputePlan,
@@ -269,6 +270,22 @@ type CategoryRow = Schema["Category"]["type"];
 type DateRow = Schema["Date"]["type"];
 type EquipmentRow = Schema["Equipment"]["type"];
 type UsageRow = Schema["EquipmentUsage"]["type"];
+type WorkforceRow = Schema["ContractorWorkforce"]["type"];
+type WorkforceKind = "contractor" | "subcontractor";
+
+const WORKFORCE_PARTY: Record<WorkforceKind, string> = {
+  contractor: "CONTRACTOR",
+  subcontractor: "SUBCONTRACTOR",
+};
+
+/** The two work force tables have the same fields, so one client shape
+ *  serves both. Undefined until the backend with them is deployed. */
+function workforceModel(kind: WorkforceKind) {
+  const models = client.models as unknown as Record<string, unknown>;
+  const name =
+    kind === "contractor" ? "ContractorWorkforce" : "SubcontractorWorkforce";
+  return models[name] as typeof client.models.ContractorWorkforce | undefined;
+}
 type TrackRow = Schema["Track"]["type"];
 
 const TRACK_BASE_COLUMNS = [
@@ -932,6 +949,16 @@ function App() {
   const [usageDateRow, setUsageDateRow] = useState<DateRow | null>(null);
   const [savingUsage, setSavingUsage] = useState(false);
   const [usageError, setUsageError] = useState<string | null>(null);
+  // Work force lines per kind, grouped by the date they belong to.
+  const [workforceByDate, setWorkforceByDate] = useState<
+    Record<WorkforceKind, Record<string, WorkforceRow[]>>
+  >({ contractor: {}, subcontractor: {} });
+  const [workforceEdit, setWorkforceEdit] = useState<{
+    kind: WorkforceKind;
+    row: DateRow;
+  } | null>(null);
+  const [savingWorkforce, setSavingWorkforce] = useState(false);
+  const [workforceError, setWorkforceError] = useState<string | null>(null);
   const [dateSort, setDateSort] = useState<{
     field: "date" | "temperature";
     dir: "desc" | "asc";
@@ -2480,6 +2507,15 @@ function App() {
         )
       );
     }
+    for (const kind of ["contractor", "subcontractor"] as const) {
+      const model = workforceModel(kind);
+      if (!model) continue;
+      await Promise.all(
+        (workforceByDate[kind][id] ?? []).map((item) =>
+          model.delete({ id: item.id }).catch(() => undefined)
+        )
+      );
+    }
     const { errors } = await client.models.Date.delete({ id });
     setDeletingDateId(null);
     if (!errors?.length) {
@@ -2516,6 +2552,94 @@ function App() {
       subs.forEach((sub) => sub.unsubscribe());
     };
   }, []);
+
+  // Both work force tables, loaded and kept live the same way as usage.
+  useEffect(() => {
+    let cancelled = false;
+    const subs: { unsubscribe: () => void }[] = [];
+    for (const kind of ["contractor", "subcontractor"] as const) {
+      const model = workforceModel(kind);
+      if (!model) continue;
+      const load = () =>
+        model.list({ limit: 1000 }).then(({ data }) => {
+          if (cancelled || !data) return;
+          const grouped: Record<string, WorkforceRow[]> = {};
+          for (const item of data) {
+            (grouped[item.dateId] ??= []).push(item);
+          }
+          // Oldest first, so lines reopen in the order they were entered.
+          for (const list of Object.values(grouped)) {
+            list.sort((a, b) =>
+              (a.createdAt ?? "").localeCompare(b.createdAt ?? "")
+            );
+          }
+          setWorkforceByDate((current) => ({ ...current, [kind]: grouped }));
+        });
+      void load();
+      subs.push(
+        model.onCreate().subscribe({ next: () => void load() }),
+        model.onUpdate().subscribe({ next: () => void load() }),
+        model.onDelete().subscribe({ next: () => void load() })
+      );
+    }
+    return () => {
+      cancelled = true;
+      subs.forEach((sub) => sub.unsubscribe());
+    };
+  }, []);
+
+  /** The Date table's work force cell: total labor, or a dash if none. */
+  function workforceSummary(kind: WorkforceKind, dateId: string) {
+    const rows = workforceByDate[kind][dateId];
+    if (!rows || rows.length === 0) return "\u2014";
+    const total = rows.reduce((sum, row) => sum + (row.NumberofLabor ?? 0), 0);
+    return `${total} labor \u00b7 ${rows.length} line${rows.length === 1 ? "" : "s"}`;
+  }
+
+  /**
+   * Writes the form's lines for the day: new lines are created, kept lines
+   * updated, and saved lines the user removed are deleted.
+   */
+  async function handleSaveWorkforce(lines: WorkforceLine[]) {
+    if (!workforceEdit) return;
+    const { kind, row } = workforceEdit;
+    const model = workforceModel(kind);
+    if (!model) {
+      setWorkforceError("The work force tables are not deployed yet.");
+      return;
+    }
+
+    setSavingWorkforce(true);
+    setWorkforceError(null);
+    const problems: string[] = [];
+    const note = (errors?: { message: string }[] | null) => {
+      if (errors?.length) problems.push(errors.map((e) => e.message).join("; "));
+    };
+
+    const kept = new Set(lines.map((line) => line.id).filter(Boolean));
+    for (const item of workforceByDate[kind][row.id] ?? []) {
+      if (!kept.has(item.id)) note((await model.delete({ id: item.id })).errors);
+    }
+
+    for (const line of lines) {
+      const value = Number.parseInt(line.number, 10);
+      const fields = {
+        NumberofLabor: Number.isFinite(value) ? value : null,
+        ClassificationDuties: line.classification.trim() || null,
+      };
+      const { errors } = line.id
+        ? await model.update({ id: line.id, ...fields })
+        : await model.create({ dateId: row.id, ...fields });
+      note(errors);
+    }
+
+    setSavingWorkforce(false);
+    if (problems.length > 0) {
+      setWorkforceError(problems.join(" | "));
+      return;
+    }
+    setWorkforceEdit(null);
+  }
 
   /**
    * What the Date table shows in its Equipment column. A day with no rows
@@ -4147,6 +4271,8 @@ function App() {
                     <th>Weather</th>
                     <th>Shift</th>
                     <th>Equipment</th>
+                    <th>Contractor Work Force</th>
+                    <th>Subcontractor Work Force</th>
                     <th>Remark</th>
                     <th>Actions</th>
                   </tr>
@@ -4164,6 +4290,8 @@ function App() {
                       <td>{flagSummary(row, WEATHER_FLAGS)}</td>
                       <td>{row.shift ?? "\u2014"}</td>
                       <td>{usageSummary(row.id)}</td>
+                      <td>{workforceSummary("contractor", row.id)}</td>
+                      <td>{workforceSummary("subcontractor", row.id)}</td>
                       <td>{row.remark ?? "—"}</td>
                       <td className="date-tab__actions">
                         <button
@@ -4182,6 +4310,26 @@ function App() {
                           }}
                         >
                           Equipment
+                        </button>
+                        <button
+                          type="button"
+                          className="date-tab__btn"
+                          onClick={() => {
+                            setWorkforceError(null);
+                            setWorkforceEdit({ kind: "contractor", row });
+                          }}
+                        >
+                          Contractor
+                        </button>
+                        <button
+                          type="button"
+                          className="date-tab__btn"
+                          onClick={() => {
+                            setWorkforceError(null);
+                            setWorkforceEdit({ kind: "subcontractor", row });
+                          }}
+                        >
+                          Subcontractor
                         </button>
                         <button
                           type="button"
@@ -4332,6 +4480,24 @@ function App() {
             </div>
           )}
         </div>
+      )}
+      {workforceEdit && (
+        <WorkforceModal
+          key={`${workforceEdit.kind}:${workforceEdit.row.id}`}
+          party={WORKFORCE_PARTY[workforceEdit.kind]}
+          date={workforceEdit.row.date ?? ""}
+          initial={(
+            workforceByDate[workforceEdit.kind][workforceEdit.row.id] ?? []
+          ).map((item) => ({
+            id: item.id,
+            number: item.NumberofLabor ?? null,
+            classification: item.ClassificationDuties ?? null,
+          }))}
+          saving={savingWorkforce}
+          error={workforceError}
+          onCancel={() => setWorkforceEdit(null)}
+          onSave={handleSaveWorkforce}
+        />
       )}
       {usageDateRow && (
         <EquipmentUsageModal

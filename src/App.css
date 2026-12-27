@@ -1386,6 +1386,16 @@ button.is-secondary {
   min-width: 130px;
 }
 
+/* The work force sheet: a narrow count beside a wide duties column. */
+.workforce-sheet__col-no {
+  width: 80px;
+  text-align: center;
+}
+
+.usage-sheet td.workforce-sheet__col-no input {
+  text-align: center;
+}
+
 /* The machine picker fills its cell like the inputs do. */
 .usage-sheet__select {
   width: 100%;

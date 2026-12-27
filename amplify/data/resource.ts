@@ -87,6 +87,11 @@ const schema = a.schema({
       remark: a.string(),
       equipment: a.string(),
       equipmentUsages: a.hasMany("EquipmentUsage", "dateId"),
+      contractorWorkforces: a.hasMany("ContractorWorkforce", "dateId"),
+      subcontractorWorkforces: a.hasMany("SubcontractorWorkforce", "dateId"),
+      contractorName: a.string(),
+      contractorTitle: a.string(),
+      generalobservations: a.string(),
     })
     .authorization((allow) => [allow.publicApiKey()]),
 
@@ -113,6 +118,26 @@ const schema = a.schema({
       comment: a.string(),
     })
     .identifier(["dateId", "equipmentId"])
+    .authorization((allow) => [allow.publicApiKey()]),
+
+  // One line of the day's work force: how many, and doing what.
+  ContractorWorkforce: a
+    .model({
+      dateId: a.id().required(),
+      dateRef: a.belongsTo("Date", "dateId"),
+      NumberofLabor: a.integer(),
+      ClassificationDuties: a.string(),
+    })
+    .authorization((allow) => [allow.publicApiKey()]),
+
+  // One line of the day's work force: how many, and doing what.
+  SubcontractorWorkforce: a
+    .model({
+      dateId: a.id().required(),
+      dateRef: a.belongsTo("Date", "dateId"),
+      NumberofLabor: a.integer(),
+      ClassificationDuties: a.string(),
+    })
     .authorization((allow) => [allow.publicApiKey()]),
 
   Track: a
