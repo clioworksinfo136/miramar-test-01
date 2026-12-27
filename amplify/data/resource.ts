@@ -60,6 +60,7 @@ const schema = a.schema({
       task: a.string(),
       shape: a.string(),
       geometry: a.string(),
+      estimatedQuantity: a.float(),
       unitPrice: a.float(),
       unitMeasure: a.string(),
       quantity: a.float(),
