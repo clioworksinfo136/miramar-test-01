@@ -39,6 +39,7 @@ const schema = a.schema({
 
   Category: a
     .model({
+      rank:a.integer(),
       category: a.string().required(),
       typeDetails: a.hasMany("TypeDetail", "categoryId"),
     })
