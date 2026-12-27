@@ -92,6 +92,8 @@ const schema = a.schema({
       contractorName: a.string(),
       contractorTitle: a.string(),
       generalobservations: a.string(),
+      // Storage paths of the day's photos, under daily-photos/<dateId>/.
+      photos: a.string().array(),
     })
     .authorization((allow) => [allow.publicApiKey()]),
 

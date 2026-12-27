@@ -14,6 +14,7 @@ import {
   DateFormModal,
   WEATHER_FLAGS,
   type DateRecordInput,
+  type DatePhotoChanges,
 } from "./DateFormModal";
 import EquipmentUsageModal, {
   type UsageEntry,
@@ -633,6 +634,9 @@ const DATE_VALUE_FIELDS = [
   "shift",
   "equipment",
   "remark",
+  "generalobservations",
+  "contractorName",
+  "contractorTitle",
 ] as const;
 
 function filledFieldCount(row: DateRow): number {
@@ -2458,12 +2462,69 @@ function App() {
     await saveLocationPoint(payload);
   }
 
-  async function handleSaveNewDate(
-    values: DateRecordInput
-  ): Promise<{ ok: boolean; error?: string }> {
-    const { errors } = await client.models.Date.create(values);
+  /**
+   * Brings a day's photos in line with the form: uploads the new files,
+   * deletes the saved ones the user removed, and stores the resulting list
+   * of paths on the record. Returns an error message if anything failed.
+   */
+  async function syncDatePhotos(
+    dateId: string,
+    previous: ReadonlyArray<string>,
+    changes: DatePhotoChanges
+  ): Promise<string | null> {
+    const kept = new Set(changes.kept);
+    const dropped = previous.filter((path) => !kept.has(path));
+    if (changes.added.length === 0 && dropped.length === 0) return null;
+
+    const problems: string[] = [];
+    const stamp = Date.now();
+    const uploaded = await Promise.allSettled(
+      changes.added.map(async (file, index) => {
+        const safe = file.name.replace(/[^\w.-]+/g, "_");
+        const path = `daily-photos/${dateId}/${stamp}-${index}-${safe}`;
+        await uploadData({
+          path,
+          data: file,
+          options: { contentType: file.type || undefined },
+        }).result;
+        return path;
+      })
+    );
+    const added: string[] = [];
+    for (const result of uploaded) {
+      if (result.status === "fulfilled") added.push(result.value);
+      else problems.push(`Upload failed: ${String(result.reason)}`);
+    }
+
+    const { errors } = await client.models.Date.update({
+      id: dateId,
+      photos: [...changes.kept, ...added],
+    });
     if (errors?.length) {
-      return { ok: false, error: errors.map((e) => e.message).join("; ") };
+      problems.push(errors.map((e) => e.message).join("; "));
+    } else {
+      // Only once the record no longer points at them.
+      await Promise.allSettled(dropped.map((path) => remove({ path })));
+    }
+    return problems.length > 0 ? problems.join(" | ") : null;
+  }
+
+  async function handleSaveNewDate(
+    values: DateRecordInput,
+    photos: DatePhotoChanges
+  ): Promise<{ ok: boolean; error?: string }> {
+    const { data, errors } = await client.models.Date.create(values);
+    if (errors?.length || !data) {
+      return {
+        ok: false,
+        error: errors?.map((e) => e.message).join("; ") ?? "Not saved.",
+      };
+    }
+    const photoError = await syncDatePhotos(data.id, [], photos);
+    if (photoError) {
+      // The day itself is saved; say so rather than inviting a second save
+      // that would create a duplicate day.
+      window.alert(`The day was saved, but some photos were not: ${photoError}`);
     }
     const payload = pendingDatePrompt;
     setPendingDatePrompt(null);
@@ -2474,7 +2535,8 @@ function App() {
   }
 
   async function handleUpdateDateRow(
-    values: DateRecordInput
+    values: DateRecordInput,
+    photos: DatePhotoChanges
   ): Promise<{ ok: boolean; error?: string }> {
     if (!editingDateRow) return { ok: false, error: "No row selected." };
     const { data, errors } = await client.models.Date.update({
@@ -2484,9 +2546,19 @@ function App() {
     if (errors?.length) {
       return { ok: false, error: errors.map((e) => e.message).join("; ") };
     }
-    if (data) {
+    const photoError = await syncDatePhotos(
+      editingDateRow.id,
+      (editingDateRow.photos ?? []).filter((p): p is string => !!p),
+      photos
+    );
+    if (photoError) return { ok: false, error: photoError };
+    const { data: fresh } = await client.models.Date.get({
+      id: editingDateRow.id,
+    });
+    const latest = fresh ?? data;
+    if (latest) {
       setDateRows((current) =>
-        current.map((item) => (item.id === data.id ? data : item))
+        current.map((item) => (item.id === latest.id ? latest : item))
       );
     }
     setEditingDateRow(null);
@@ -2516,7 +2588,15 @@ function App() {
         )
       );
     }
+    const doomedRow = dateRows.find((item) => item.id === id);
     const { errors } = await client.models.Date.delete({ id });
+    if (!errors?.length) {
+      await Promise.allSettled(
+        (doomedRow?.photos ?? [])
+          .filter((p): p is string => !!p)
+          .map((path) => remove({ path }))
+      );
+    }
     setDeletingDateId(null);
     if (!errors?.length) {
       setDateRows((current) => current.filter((item) => item.id !== id));
@@ -4274,6 +4354,10 @@ function App() {
                     <th>Contractor Work Force</th>
                     <th>Subcontractor Work Force</th>
                     <th>Remark</th>
+                    <th>Contractor Name</th>
+                    <th>Contractor Title</th>
+                    <th>General Observations</th>
+                    <th>Photos</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -4293,6 +4377,10 @@ function App() {
                       <td>{workforceSummary("contractor", row.id)}</td>
                       <td>{workforceSummary("subcontractor", row.id)}</td>
                       <td>{row.remark ?? "—"}</td>
+                      <td>{row.contractorName ?? "—"}</td>
+                      <td>{row.contractorTitle ?? "—"}</td>
+                      <td>{row.generalobservations ?? "—"}</td>
+                      <td>{row.photos?.length ? row.photos.length : "—"}</td>
                       <td className="date-tab__actions">
                         <button
                           type="button"
@@ -4527,6 +4615,9 @@ function App() {
       {editingDateRow && (
         <DateFormModal
           key={editingDateRow.id}
+          initialPhotos={(editingDateRow.photos ?? []).filter(
+            (p): p is string => !!p
+          )}
           date={editingDateRow.date ?? ""}
           heading={`Edit Date Entry (${editingDateRow.date ?? ""})`}
           initialValues={{
@@ -4545,6 +4636,9 @@ function App() {
             shift: editingDateRow.shift ?? undefined,
             equipment: editingDateRow.equipment ?? "",
             remark: editingDateRow.remark ?? "",
+            generalobservations: editingDateRow.generalobservations ?? "",
+            contractorName: editingDateRow.contractorName ?? "",
+            contractorTitle: editingDateRow.contractorTitle ?? "",
           }}
           onSubmit={handleUpdateDateRow}
           onCancel={() => setEditingDateRow(null)}
