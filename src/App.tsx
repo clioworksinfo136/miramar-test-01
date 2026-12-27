@@ -271,6 +271,26 @@ type CategoryRow = Schema["Category"]["type"];
 type DateRow = Schema["Date"]["type"];
 type EquipmentRow = Schema["Equipment"]["type"];
 type UsageRow = Schema["EquipmentUsage"]["type"];
+
+/** The categories crews pick most, in the order they are laid: pipe, then
+ *  the fittings and valves that go on it. Everything else follows A to Z. */
+const LEADING_CATEGORIES = ["pipe", "fitting", "valve"];
+
+function compareCategoryNames(
+  a: string | null | undefined,
+  b: string | null | undefined
+) {
+  const nameA = (a ?? "").trim();
+  const nameB = (b ?? "").trim();
+  const rank = (name: string) => {
+    const index = LEADING_CATEGORIES.indexOf(name.toLowerCase());
+    return index === -1 ? LEADING_CATEGORIES.length : index;
+  };
+  return (
+    rank(nameA) - rank(nameB) ||
+    nameA.localeCompare(nameB, undefined, { sensitivity: "base" })
+  );
+}
 type WorkforceRow = Schema["ContractorWorkforce"]["type"];
 type WorkforceKind = "contractor" | "subcontractor";
 
@@ -1634,9 +1654,7 @@ function App() {
             seen.add(name);
             return true;
           })
-          .sort((a, b) =>
-            (a.category ?? "").trim().localeCompare((b.category ?? "").trim())
-          );
+          .sort((a, b) => compareCategoryNames(a.category, b.category));
         setCategories(rows);
       });
 
@@ -3302,7 +3320,11 @@ function App() {
     if (plan.locationLengthUpdates.length > 0) {
       await Promise.all(
         plan.locationLengthUpdates.map((upd) =>
-          client.models.Location01.update({ id: upd.id, length: upd.length })
+          client.models.Location01.update({
+            id: upd.id,
+            length: upd.length,
+            ...(upd.station !== undefined ? { station: upd.station } : {}),
+          })
         )
       );
     }
@@ -3550,6 +3572,7 @@ function App() {
               client.models.Location01.update({
                 id: upd.id,
                 length: upd.length,
+                ...(upd.station !== undefined ? { station: upd.station } : {}),
               })
             )
           );
@@ -3699,9 +3722,6 @@ function App() {
             onClick={addLocation}
           >
             {saving ? "Saving…" : "+New"}
-          </button>
-          <button type="button" className="is-toolbar">
-            Station
           </button>
           <div className="compute-anchor">
             <button
@@ -4049,7 +4069,7 @@ function App() {
         .map((row) => (row.category ?? "").trim())
         .filter(Boolean)
     )
-  ).sort((a, b) => a.localeCompare(b));
+  ).sort(compareCategoryNames);
 
   const toggleDateSort = (field: "date" | "temperature") => {
     setDateSort((current) =>

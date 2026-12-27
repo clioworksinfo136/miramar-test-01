@@ -90,22 +90,24 @@ export const handler = async () => {
   const now = new Date().toISOString();
   const ddbTasks: Array<() => Promise<unknown>> = [];
 
-  // Step 1: update changed Location01 lengths.
+  // Step 1: update changed Location01 lengths, and the station of any
+  // point that had none and was given one.
   for (const upd of plan.locationLengthUpdates) {
+    const withStation = upd.station !== undefined;
     ddbTasks.push(() =>
       ddb.send(
         new UpdateCommand({
           TableName: locationTable,
           Key: { id: upd.id },
-          UpdateExpression: "SET #len = :len, #upd = :upd",
-          ExpressionAttributeNames: {
-            "#len": "length",
-            "#upd": "updatedAt",
-          },
-          ExpressionAttributeValues: {
-            ":len": upd.length,
-            ":upd": now,
-          },
+          UpdateExpression: withStation
+            ? "SET #len = :len, #st = :st, #upd = :upd"
+            : "SET #len = :len, #upd = :upd",
+          ExpressionAttributeNames: withStation
+            ? { "#len": "length", "#st": "station", "#upd": "updatedAt" }
+            : { "#len": "length", "#upd": "updatedAt" },
+          ExpressionAttributeValues: withStation
+            ? { ":len": upd.length, ":st": upd.station, ":upd": now }
+            : { ":len": upd.length, ":upd": now },
         })
       )
     );

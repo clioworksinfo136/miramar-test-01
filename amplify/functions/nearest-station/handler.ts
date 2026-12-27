@@ -3,8 +3,8 @@ import {
   DynamoDBDocumentClient,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
-import { distanceFeetPure } from "../../../src/trackCompute";
-import { STATION_POINTS, type StationPoint } from "./stationPoints";
+import { nearestChainage } from "../../../src/trackCompute";
+import { STATION_POINTS } from "./stationPoints";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
   marshallOptions: { removeUndefinedValues: true },
@@ -25,18 +25,6 @@ type Result = {
   distanceFt: number | null;
   updated: boolean;
 };
-
-/**
- * Chainage as a drawing writes it: hundreds of feet, a plus, then the rest.
- * Rounded to the foot: a worked-out chainage lands anywhere between two
- * stations, and a few of the surveyed ones carry hundredths besides.
- */
-function formatStation(feet: number): string {
-  const whole = Math.round(feet);
-  const hundreds = Math.floor(whole / 100);
-  const remainder = whole - hundreds * 100;
-  return `${hundreds}+${String(remainder).padStart(2, "0")}`;
-}
 
 const fail = (error: string): Result => ({
   ok: false,
@@ -59,38 +47,11 @@ export const handler = async (event: { arguments?: Args }): Promise<Result> => {
     return fail("No station points are bundled with this function.");
   }
 
-  // A few hundred stations, so the two nearest are a straight scan. The same
-  // distance function the app and the track compute use, so a station worked
-  // out here and a length measured there agree.
-  type Hit = { point: StationPoint; ft: number };
-  let first: Hit | null = null;
-  let second: Hit | null = null;
-  for (const candidate of STATION_POINTS) {
-    const ft = distanceFeetPure({ lat, lng }, candidate);
-    if (!first || ft < first.ft) {
-      second = first;
-      first = { point: candidate, ft };
-    } else if (!second || ft < second.ft) {
-      second = { point: candidate, ft };
-    }
-  }
-  if (!first) return fail("No station points are bundled with this function.");
-
-  // The chainage between those two, in proportion to how far the point is
-  // from each: the nearer station pulls harder, so the far one's weight is
-  // the near one's distance and the other way about. A point sitting on a
-  // station gets that station's own chainage back, since its distance is
-  // nothing and the other side carries all the weight.
-  const spread = second ? first.ft + second.ft : 0;
-  const chainageFt =
-    second && spread > 0
-      ? (first.point.stationFt * second.ft + second.point.stationFt * first.ft) /
-        spread
-      : first.point.stationFt;
-
-  const distanceFt = Math.round(first.ft * 100) / 100;
-  const stationFt = Math.round(chainageFt);
-  const station = formatStation(chainageFt);
+  // The same lookup Compute uses to fill a missing station, so the two
+  // always agree.
+  const found = nearestChainage(lat, lng);
+  if (!found) return fail("No station points are bundled with this function.");
+  const { station, stationFt, distanceFt } = found;
   let updated = false;
 
   if (locationId) {

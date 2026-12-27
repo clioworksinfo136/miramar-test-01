@@ -1,3 +1,5 @@
+import { STATION_POINTS } from "../amplify/functions/nearest-station/stationPoints";
+
 export interface ComputeLocationInput {
   id: string;
   date?: string | null;
@@ -70,7 +72,11 @@ export interface TrackComputePlan {
    * has enough points.
    */
   warnings: string[];
-  locationLengthUpdates: Array<{ id: string; length: number }>;
+  /**
+   * Per point: its new length, and its station when Compute had to work one
+   * out because the point had none.
+   */
+  locationLengthUpdates: Array<{ id: string; length: number; station?: string }>;
   allComputedLengths: Map<string, number>;
   computedTracks: ComputedTrackRecord[];
   pointGeoJson: GeoJsonFeatureCollection;
@@ -241,6 +247,73 @@ export function normalizeTrackGeometry(raw?: string | null): TrackGeometryKind {
     return "area";
   }
   return "line";
+}
+
+/**
+ * Chainage as a drawing writes it: hundreds of feet, a plus, then the rest.
+ * Rounded to the foot: a worked-out chainage lands anywhere between two
+ * stations, and a few of the surveyed ones carry hundredths besides.
+ */
+export function formatStation(feet: number): string {
+  const whole = Math.round(feet);
+  const hundreds = Math.floor(whole / 100);
+  const remainder = whole - hundreds * 100;
+  return `${hundreds}+${String(remainder).padStart(2, "0")}`;
+}
+
+/**
+ * Feet from a station as written: "30+78" is 3078, "40+41.74" is 4041.74.
+ * A bare number is taken as feet. Anything else is null.
+ */
+export function parseStationFt(raw: string | null | undefined): number | null {
+  const text = (raw ?? "").trim().replace(/\s+/g, "");
+  if (!text) return null;
+  const match = /^(-?\d+)\+(\d+(?:\.\d+)?)$/.exec(text);
+  if (match) {
+    const hundreds = Number(match[1]);
+    const rest = Number(match[2]);
+    return hundreds * 100 + (hundreds < 0 ? -rest : rest);
+  }
+  const plain = Number(text);
+  return Number.isFinite(plain) ? plain : null;
+}
+
+/**
+ * The chainage of a point from the surveyed station points: interpolated
+ * between the two nearest, in proportion to how far the point is from each.
+ * The nearer station pulls harder, so the far one's weight is the near one's
+ * distance and the other way about; a point sitting on a station gets that
+ * station's own chainage back.
+ */
+export function nearestChainage(
+  lat: number,
+  lng: number
+): { station: string; stationFt: number; distanceFt: number } | null {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  type Hit = { stationFt: number; ft: number };
+  let first: Hit | null = null;
+  let second: Hit | null = null;
+  for (const candidate of STATION_POINTS) {
+    const ft = distanceFeetPure({ lat, lng }, candidate);
+    const hit = { stationFt: candidate.stationFt, ft };
+    if (!first || ft < first.ft) {
+      second = first;
+      first = hit;
+    } else if (!second || ft < second.ft) {
+      second = hit;
+    }
+  }
+  if (!first) return null;
+  const spread = second ? first.ft + second.ft : 0;
+  const chainageFt =
+    second && spread > 0
+      ? (first.stationFt * second.ft + second.stationFt * first.ft) / spread
+      : first.stationFt;
+  return {
+    station: formatStation(chainageFt),
+    stationFt: Math.round(chainageFt),
+    distanceFt: Math.round(first.ft * 100) / 100,
+  };
 }
 
 export function distanceFeetPure(
@@ -545,7 +618,7 @@ export function evaluateTrackCompute(
     };
   }
 
-  const locationLengthUpdates: Array<{ id: string; length: number }> = [];
+  const locationLengthUpdates: TrackComputePlan["locationLengthUpdates"] = [];
   const allComputedLengths = new Map<string, number>();
   const computedTracks: ComputedTrackRecord[] = [];
   const pointGeoJson = emptyCollection();
@@ -553,22 +626,45 @@ export function evaluateTrackCompute(
   const areaGeoJson = emptyCollection();
 
   for (const { trackNum, rows, geometry, firstTypeDetail } of sortedTracks) {
-    // Step 1: sequential distances along sorted Date+Time chain.
-    let prev: ComputeLocationInput | null = null;
+    // Step 1: lengths along the track, in Date+Time order. The first point
+    // is 0; every later one is how far along the line it sits from the point
+    // before it, by station: |this station - previous station|. Absolute,
+    // because a crew may work down-station as well as up. A point with no
+    // station gets one worked out from its position first, and that station
+    // is saved with it.
+    let prevFt: number | null = null;
     let totalLengthFt = 0;
 
-    for (const row of rows) {
-      const length = prev ? round2(distanceFeetPure(prev, row)) : 0;
+    for (const [index, row] of rows.entries()) {
+      let stationFt = parseStationFt(row.station);
+      let filledStation: string | undefined;
+      if (stationFt == null) {
+        const found = nearestChainage(row.lat, row.lng);
+        if (found) {
+          filledStation = found.station;
+          stationFt = found.stationFt;
+        }
+      }
+
+      const length =
+        index === 0 || stationFt == null || prevFt == null
+          ? 0
+          : round2(Math.abs(stationFt - prevFt));
       totalLengthFt += length;
       allComputedLengths.set(row.id, length);
       if (
+        filledStation !== undefined ||
         typeof row.length !== "number" ||
         !Number.isFinite(row.length) ||
         Math.abs(row.length - length) > 0.005
       ) {
-        locationLengthUpdates.push({ id: row.id, length });
+        locationLengthUpdates.push(
+          filledStation !== undefined
+            ? { id: row.id, length, station: filledStation }
+            : { id: row.id, length }
+        );
       }
-      prev = row;
+      prevFt = stationFt;
     }
 
     // Step 2: Track attributes.
