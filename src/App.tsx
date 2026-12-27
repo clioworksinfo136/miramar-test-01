@@ -20,6 +20,8 @@ import EquipmentUsageModal, {
   type UsageEntry,
 } from "./EquipmentUsageModal";
 import WorkforceModal, { type WorkforceLine } from "./WorkforceModal";
+import { buildTrips } from "./tripPaths";
+import amplifyOutputs from "../amplify_outputs.json";
 import {
   type ComputedTrackRecord,
   type TrackComputePlan,
@@ -271,6 +273,11 @@ type CategoryRow = Schema["Category"]["type"];
 type DateRow = Schema["Date"]["type"];
 type EquipmentRow = Schema["Equipment"]["type"];
 type UsageRow = Schema["EquipmentUsage"]["type"];
+
+/** The trip-path Lambda's public endpoint, once the backend publishes it. */
+const TRIPS_ENDPOINT: string | undefined = (
+  amplifyOutputs as { custom?: { tripPathApi?: { tripsEndpoint?: string } } }
+).custom?.tripPathApi?.tripsEndpoint;
 
 /** The categories crews pick most, in the order they are laid: pipe, then
  *  the fittings and valves that go on it. Everything else follows A to Z. */
@@ -3385,10 +3392,7 @@ function App() {
     await refreshLocationsAndTracks();
 
     const elapsedMs = Date.now() - startedAt;
-    setComputeWindow({
-      open: true,
-      status: "done",
-      steps: [
+    const fallbackSteps: typeof computeWindow.steps = [
         {
           state: "done",
           text: `Step 0: Validated ${plan.computedTracks.length} track(s).${plan.warnings.length ? ` Note: ${plan.warnings.join(" ")}` : ""}`,
@@ -3410,8 +3414,70 @@ function App() {
           state: "done",
           text: `Step 4: Saved ${geoSavedNote}.`,
         },
+    ];
+    setComputeWindow({
+      open: true,
+      status: "running",
+      steps: [
+        ...fallbackSteps,
+        { state: "running", text: "Step 5: Building trips.json for the animation…" },
       ],
     });
+    const tripStep = await runTripStep(allLocations, allTypeDetails);
+    setComputeWindow({
+      open: true,
+      status: "done",
+      steps: [...fallbackSteps, tripStep],
+    });
+  }
+
+  /**
+   * Step 5: line tracks as deck.gl TripsLayer data. Asks the trip-path
+   * Lambda through its endpoint; if that is not deployed or not reachable,
+   * builds the same records here from the rows Compute already loaded. The
+   * result is saved as trips.json beside the GeoJSON, for the animation app.
+   */
+  async function runTripStep(
+    locRows: Parameters<typeof buildTrips>[0],
+    typeDetails: Parameters<typeof buildTrips>[1]
+  ): Promise<{ state: "done" | "error"; text: string }> {
+    let trips: unknown = null;
+    let source = "trip-path Lambda";
+    if (TRIPS_ENDPOINT) {
+      try {
+        const res = await fetch(TRIPS_ENDPOINT, { cache: "no-store" });
+        if (res.ok) trips = await res.json();
+      } catch {
+        // Unreachable: built below instead.
+      }
+    }
+    if (!Array.isArray(trips)) {
+      trips = buildTrips(locRows, typeDetails);
+      source = "built in the browser";
+    }
+    const count = (trips as unknown[]).length;
+    const body = JSON.stringify(trips);
+    try {
+      await Promise.all(
+        ["locations/trips.json", "geojson/trips.json"].map(
+          (path) =>
+            uploadData({
+              path,
+              data: body,
+              options: { contentType: "application/json" },
+            }).result
+        )
+      );
+    } catch {
+      return {
+        state: "error",
+        text: `Step 5: Built ${count} trip(s) but could not save trips.json.`,
+      };
+    }
+    return {
+      state: "done",
+      text: `Step 5: Saved trips.json - ${count} line track(s) for the animation (${source}).`,
+    };
   }
 
   async function handleCompute() {
@@ -3427,6 +3493,7 @@ function App() {
         { state: "running", text: "Step 1: Computing sequential point lengths…" },
         { state: "running", text: "Step 2–3: Computing Track attributes & quantities…" },
         { state: "running", text: "Step 4: Generating point.json, line.json & area.json…" },
+        { state: "pending", text: "Step 5: Building trips.json for the animation…" },
       ],
     });
 
@@ -3607,10 +3674,7 @@ function App() {
       const ptsUpdated = Number(parsed.pointsUpdated ?? 0);
       const ms = Date.now() - startedAt;
 
-      setComputeWindow({
-        open: true,
-        status: "done",
-        steps: [
+      const mainSteps: typeof computeWindow.steps = [
           {
             state: "done",
             text: `Step 0: Validated ${tracksDone} track(s).`,
@@ -3628,7 +3692,20 @@ function App() {
             state: "done",
             text: `Step 4: Saved point.json (${pCount}), line.json (${lCount}), area.json (${aCount}).`,
           },
+      ];
+      setComputeWindow({
+        open: true,
+        status: "running",
+        steps: [
+          ...mainSteps,
+          { state: "running", text: "Step 5: Building trips.json for the animation…" },
         ],
+      });
+      const tripStep = await runTripStep(locRows, liveTypeDetails);
+      setComputeWindow({
+        open: true,
+        status: "done",
+        steps: [...mainSteps, tripStep],
       });
     } catch (err) {
       if (!usedFallback) {
