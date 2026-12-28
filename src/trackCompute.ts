@@ -803,7 +803,12 @@ export function evaluateTrackCompute(
 
     // A shape that is not drawable yet - one point of a line, or under
     // three of an area - is left off the map rather than written invalid.
-    if (geometry === "line" && rows.length >= 2) {
+    //
+    // A pipe run is left out of line.json altogether. The pipe is already
+    // drawn from its own tileset, and line.json is for the line items that
+    // are not: curb, striping, and the rest. The track is still measured
+    // and priced like any other; only the drawn line is withheld.
+    if (geometry === "line" && rows.length >= 2 && !isPipeTrack) {
       lineGeoJson.features.push({
         type: "Feature",
         geometry: {
