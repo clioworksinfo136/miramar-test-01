@@ -28,6 +28,8 @@ export interface ComputeTypeDetailInput {
   geometry?: string | null;
   unitPrice?: number | null;
   unitWeight?: number | null;
+  /** Not used in the arithmetic: the map draws a point in its type's colour. */
+  color?: string | null;
 }
 
 export type TrackGeometryKind = "point" | "line" | "area";

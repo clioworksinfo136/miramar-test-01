@@ -28,6 +28,7 @@ import {
   type TrackGeometryKind,
   evaluateTrackCompute,
   extractRawGeometry,
+  findLinkedTypeDetail,
   normalizeTrackGeometry,
 } from "./trackCompute";
 import miramarBoundary from "./miramar-boundary.json";
@@ -91,6 +92,42 @@ function colorForCategory(category?: string | null): string {
     hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
   }
   return FALLBACK_CATEGORY_PALETTE[hash % FALLBACK_CATEGORY_PALETTE.length];
+}
+
+/**
+ * A colour as the browser will take it, or null. The values are typed by
+ * hand into TypeDetail - "light blue", "dark grey" - so the spaced form is
+ * tried first and then the closed-up one, which is how CSS spells them.
+ * Anything the browser will not accept returns null rather than reaching
+ * Mapbox, where a bad colour throws and takes the whole layer with it.
+ */
+function cssColor(raw?: string | null): string | null {
+  const text = (raw ?? "").trim().toLowerCase();
+  if (!text) return null;
+  for (const value of [text, text.replace(/\s+/g, "")]) {
+    try {
+      if (typeof CSS !== "undefined" && CSS.supports("color", value)) {
+        return value;
+      }
+    } catch {
+      // CSS.supports is missing: fall through to the category colour.
+    }
+  }
+  return null;
+}
+
+/**
+ * What a point is drawn in: its type's own colour from TypeDetail. The type
+ * is resolved the way Compute resolves it, so a point is the same type in
+ * both places. A type with no colour on file, or one the browser will not
+ * read, leaves the point its category's colour.
+ */
+function colorForLocation(
+  location: Location,
+  typeDetails: TypeDetailRow[]
+): string {
+  const td = findLinkedTypeDetail(location, typeDetails);
+  return cssColor(td?.color) ?? colorForCategory(location.category);
 }
 
 const BOUNDARY_LAYER = "miramar-boundary-line";
@@ -873,7 +910,11 @@ function typeLabel(row: TypeDetailRow): string {
   return `${(row.taskNumber ?? "").trim()} ${(row.task ?? "").trim()}`.trim();
 }
 
-function syncLocationSource(map: mapboxgl.Map, items: Location[]) {
+function syncLocationSource(
+  map: mapboxgl.Map,
+  items: Location[],
+  typeDetails: TypeDetailRow[]
+) {
   const source = map.getSource(LOCATION_SOURCE) as
     | mapboxgl.GeoJSONSource
     | undefined;
@@ -894,7 +935,7 @@ function syncLocationSource(map: mapboxgl.Map, items: Location[]) {
         },
         properties: {
           id: location.id,
-          color: colorForCategory(location.category),
+          color: colorForLocation(location, typeDetails),
           date: location.date ?? "",
           time: location.time ?? "",
           track: location.track,
@@ -1029,6 +1070,7 @@ function App() {
   useEffect(() => {
     locationsRef.current = locations;
   }, [locations]);
+  const typeDetailsRef = useRef<TypeDetailRow[]>([]);
 
   const [measuring, setMeasuring] = useState(false);
   const measuringRef = useRef(false);
@@ -1059,6 +1101,11 @@ function App() {
   const signedInUser = user?.signInDetails?.loginId ?? user?.username ?? null;
   const signedInAs = signedInUser ?? "signed in";
   const [typeDetails, setTypeDetails] = useState<TypeDetailRow[]>([]);
+  // The style-reload path redraws the points without a render, so it needs
+  // the catalogue from a ref rather than from state.
+  useEffect(() => {
+    typeDetailsRef.current = typeDetails;
+  }, [typeDetails]);
   const [entry, setEntry] = useState({
     date: new Date().toISOString().slice(0, 10),
     time: "",
@@ -1354,7 +1401,7 @@ function App() {
         });
       }
 
-      syncLocationSource(map, locationsRef.current);
+      syncLocationSource(map, locationsRef.current, typeDetailsRef.current);
       syncRulerSource(map, rulerPointsRef.current);
     };
 
@@ -1903,8 +1950,8 @@ function App() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    syncLocationSource(map, locations);
-  }, [locations, mapReady]);
+    syncLocationSource(map, locations, typeDetails);
+  }, [locations, mapReady, typeDetails]);
 
   // Switch between Light and Satellite map styles.
   useEffect(() => {
@@ -4140,14 +4187,6 @@ function App() {
     map.jumpTo({ center: [lng, lat] });
   }
 
-  const legendCategories = Array.from(
-    new Set(
-      locations
-        .map((row) => (row.category ?? "").trim())
-        .filter(Boolean)
-    )
-  ).sort(compareCategoryNames);
-
   const toggleDateSort = (field: "date" | "temperature") => {
     setDateSort((current) =>
       current.field === field
@@ -4251,19 +4290,6 @@ function App() {
                 : "Force Main"}
             </button>
           </div>
-          {legendCategories.length > 0 && (
-            <div className="map-legend" aria-label="Category colors">
-              {legendCategories.map((cat) => (
-                <span key={cat} className="map-legend__item">
-                  <span
-                    className="map-legend__dot"
-                    style={{ backgroundColor: colorForCategory(cat) }}
-                  />
-                  {cat}
-                </span>
-              ))}
-            </div>
-          )}
           {(measuring || rulerPoints.length > 0) && (
           <div className="ruler-hud">
             <span className="ruler-hud__dist">
