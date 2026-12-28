@@ -1,3 +1,5 @@
+import { cssColorToRgb } from "./colors";
+
 import { STATION_POINTS } from "../amplify/functions/nearest-station/stationPoints";
 
 export interface ComputeLocationInput {
@@ -150,6 +152,27 @@ function readNumberProp(
     }
   }
   return null;
+}
+
+/**
+ * The colour on a type, as TypeDetail holds it - "blue", "light blue".
+ * Only the surrounding whitespace comes off: the value is passed on as
+ * written, so the GeoJSON says what the table says.
+ */
+function tdColor(td?: ComputeTypeDetailInput): string | null {
+  const text = (td?.color ?? "").trim();
+  return text || null;
+}
+
+/**
+ * The same colour as [r, g, b], for anything that cannot read "light
+ * blue" - a style expression, a map SDK, a plotter. null where the
+ * colour is missing or not a colour, so the two fields agree.
+ */
+function tdColorRgb(
+  td?: ComputeTypeDetailInput
+): [number, number, number] | null {
+  return cssColorToRgb(tdColor(td));
 }
 
 export function extractRawGeometry(
@@ -793,6 +816,8 @@ export function evaluateTrackCompute(
             time: row.time ?? null,
             category: row.category ?? null,
             type: row.type ?? null,
+            color: tdColor(rowTd),
+            colorRgb: tdColorRgb(rowTd),
             diameter: row.diameter ?? null,
             width: row.width ?? null,
             station: row.station ?? null,
@@ -820,6 +845,8 @@ export function evaluateTrackCompute(
         properties: {
           track: trackNum,
           numpoint,
+          color: tdColor(firstTypeDetail),
+          colorRgb: tdColorRgb(firstTypeDetail),
           lengthFt: round2(totalLengthFt),
           width: avgWidth,
           ft2,
@@ -850,6 +877,8 @@ export function evaluateTrackCompute(
         properties: {
           track: trackNum,
           numpoint,
+          color: tdColor(firstTypeDetail),
+          colorRgb: tdColorRgb(firstTypeDetail),
           ft2,
           yd2,
           quan,
