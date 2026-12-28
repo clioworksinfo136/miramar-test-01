@@ -32,6 +32,9 @@ export interface ComputeTypeDetailInput {
   unitWeight?: number | null;
   /** Not used in the arithmetic: the map draws a point in its type's colour. */
   color?: string | null;
+  /** What step 6 last wrote, read back so an unchanged row is not rewritten. */
+  numberOfPoints?: number | null;
+  areainSqYard?: number | null;
 }
 
 export type TrackGeometryKind = "point" | "line" | "area";
@@ -529,6 +532,107 @@ export function findLinkedTypeDetail(
       td.id === (rawLocType ?? "").trim()
   );
   return pickBestTypeDetail(fallbackMatches, targetCat);
+}
+
+/** One row step 6 wants to write back onto TypeDetail. */
+export interface TypeDetailRollup {
+  id: string;
+  /** "12 Furnish and Install ...", for the line Compute reports. */
+  label: string;
+  /** Only point and area tasks are rolled up; a line task is left alone. */
+  geometry: "point" | "area";
+  /** A point task: how many Location01 rows carry it. */
+  numberOfPoints: number | null;
+  /** An area task: the yd2 of its tracks, added up. */
+  areainSqYard: number | null;
+  /** The tracks its points sit on, lowest first - shown in the report. */
+  tracks: number[];
+  /** False where the stored value already says this, so the write is skipped. */
+  changed: boolean;
+}
+
+/**
+ * Step 6: what each task in TypeDetail amounts to on the ground.
+ *
+ * A point task gets its count of Location01 rows; an area task gets the yd2
+ * of every track its rows sit on, added up; a line task is left untouched,
+ * since its length and price are already step 3's business.
+ *
+ * Rows are matched to tasks the way the rest of Compute matches them - each
+ * Location01 row is resolved through findLinkedTypeDetail - so a point
+ * counted here is the same point priced and coloured elsewhere. A task with
+ * nothing surveyed against it comes back 0, not null: zero is the true
+ * count, and leaving it blank would read as "not yet computed".
+ */
+export function rollUpTypeDetails(
+  locations: ComputeLocationInput[],
+  typeDetails: ComputeTypeDetailInput[],
+  computedTracks: Array<{ track: number; yd2: number }>
+): TypeDetailRollup[] {
+  // Each task's own points, and the tracks they sit on. Built by walking the
+  // points rather than searching per task, so one pass does both numbers.
+  const tally = new Map<string, { points: number; tracks: Set<number> }>();
+  for (const loc of locations) {
+    const td = findLinkedTypeDetail(loc, typeDetails);
+    if (!td) continue;
+    let entry = tally.get(td.id);
+    if (!entry) {
+      entry = { points: 0, tracks: new Set() };
+      tally.set(td.id, entry);
+    }
+    entry.points += 1;
+    if (typeof loc.track === "number" && Number.isFinite(loc.track)) {
+      entry.tracks.add(loc.track);
+    }
+  }
+
+  const yd2ByTrack = new Map<number, number>();
+  for (const tr of computedTracks) {
+    yd2ByTrack.set(tr.track, tr.yd2);
+  }
+
+  const rollups: TypeDetailRollup[] = [];
+  for (const td of typeDetails) {
+    const geometry = normalizeTrackGeometry(extractRawGeometry(td));
+    if (geometry === "line") continue;
+
+    const entry = tally.get(td.id);
+    const tracks = [...(entry?.tracks ?? [])].sort((a, b) => a - b);
+
+    if (geometry === "point") {
+      const numberOfPoints = entry?.points ?? 0;
+      rollups.push({
+        id: td.id,
+        label: typeLabel(td),
+        geometry,
+        numberOfPoints,
+        areainSqYard: null,
+        tracks,
+        changed: (td.numberOfPoints ?? null) !== numberOfPoints,
+      });
+      continue;
+    }
+
+    // An area task: the whole of each track it touches. A track carrying
+    // more than one task would hand its area to each of them, so the number
+    // is only as clean as the tracks are.
+    let total = 0;
+    for (const trackNum of tracks) {
+      total += yd2ByTrack.get(trackNum) ?? 0;
+    }
+    const areainSqYard = round2(total);
+    rollups.push({
+      id: td.id,
+      label: typeLabel(td),
+      geometry,
+      numberOfPoints: null,
+      areainSqYard,
+      tracks,
+      changed: Math.abs((td.areainSqYard ?? 0) - areainSqYard) > 0.005
+        || (td.areainSqYard == null && areainSqYard === 0),
+    });
+  }
+  return rollups;
 }
 
 export function evaluateTrackCompute(

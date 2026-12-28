@@ -30,6 +30,7 @@ import {
   extractRawGeometry,
   findLinkedTypeDetail,
   normalizeTrackGeometry,
+  rollUpTypeDetails,
 } from "./trackCompute";
 import miramarBoundary from "./miramar-boundary.json";
 import "./App.css";
@@ -3473,8 +3474,25 @@ function App() {
     const tripStep = await runTripStep(allLocations, allTypeDetails);
     setComputeWindow({
       open: true,
+      status: "running",
+      steps: [
+        ...fallbackSteps,
+        tripStep,
+        {
+          state: "running",
+          text: "Step 6: Tallying point & area tasks into TypeDetail…",
+        },
+      ],
+    });
+    const rollupStep = await runTypeDetailRollupStep(
+      allLocations,
+      allTypeDetails,
+      plan.computedTracks
+    );
+    setComputeWindow({
+      open: true,
       status: "done",
-      steps: [...fallbackSteps, tripStep],
+      steps: [...fallbackSteps, tripStep, rollupStep],
     });
   }
 
@@ -3527,6 +3545,64 @@ function App() {
     };
   }
 
+  /**
+   * Step 6: write each task's tally back onto TypeDetail. A point task gets
+   * numberOfPoints, an area task gets areainSqYard; a line task is left as
+   * step 3 priced it. Only the rows whose number actually moved are written,
+   * so a second Compute over unchanged survey data touches nothing.
+   */
+  async function runTypeDetailRollupStep(
+    locRows: Parameters<typeof rollUpTypeDetails>[0],
+    typeDetails: Parameters<typeof rollUpTypeDetails>[1],
+    computedTracks: Array<{ track: number; yd2: number }>
+  ): Promise<{ state: "done" | "error"; text: string; details?: string[] }> {
+    const rollups = rollUpTypeDetails(locRows, typeDetails, computedTracks);
+    const changed = rollups.filter((r) => r.changed);
+    const pointCount = rollups.filter((r) => r.geometry === "point").length;
+    const areaCount = rollups.filter((r) => r.geometry === "area").length;
+
+    const details = rollups
+      .filter((r) => r.tracks.length > 0)
+      .map((r) =>
+        r.geometry === "point"
+          ? `${r.label} - ${r.numberOfPoints} point(s) on track ${r.tracks.join(", ")}`
+          : `${r.label} - ${r.areainSqYard} yd2 from track ${r.tracks.join(", ")}`
+      );
+
+    if (changed.length === 0) {
+      return {
+        state: "done",
+        text: `Step 6: TypeDetail already current - ${pointCount} point & ${areaCount} area task(s) checked.`,
+        details,
+      };
+    }
+
+    try {
+      await Promise.all(
+        changed.map((r) =>
+          client.models.TypeDetail.update(
+            r.geometry === "point"
+              ? { id: r.id, numberOfPoints: r.numberOfPoints }
+              : { id: r.id, areainSqYard: r.areainSqYard }
+          )
+        )
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "update failed";
+      return {
+        state: "error",
+        text: `Step 6: Could not write TypeDetail totals - ${msg}.`,
+        details,
+      };
+    }
+
+    return {
+      state: "done",
+      text: `Step 6: Updated ${changed.length} of ${pointCount + areaCount} task(s) - numberOfPoints on point tasks, areainSqYard on area tasks.`,
+      details,
+    };
+  }
+
   async function handleCompute() {
     if (computing) return;
     const startedAt = Date.now();
@@ -3541,6 +3617,10 @@ function App() {
         { state: "running", text: "Step 2–3: Computing Track attributes & quantities…" },
         { state: "running", text: "Step 4: Generating point.json, line.json & area.json…" },
         { state: "pending", text: "Step 5: Building trips.json for the animation…" },
+        {
+          state: "pending",
+          text: "Step 6: Tallying point & area tasks into TypeDetail…",
+        },
       ],
     });
 
@@ -3751,8 +3831,25 @@ function App() {
       const tripStep = await runTripStep(locRows, liveTypeDetails);
       setComputeWindow({
         open: true,
+        status: "running",
+        steps: [
+          ...mainSteps,
+          tripStep,
+          {
+            state: "running",
+            text: "Step 6: Tallying point & area tasks into TypeDetail…",
+          },
+        ],
+      });
+      const rollupStep = await runTypeDetailRollupStep(
+        locRows,
+        liveTypeDetails,
+        verifiedPlan.computedTracks
+      );
+      setComputeWindow({
+        open: true,
         status: "done",
-        steps: [...mainSteps, tripStep],
+        steps: [...mainSteps, tripStep, rollupStep],
       });
     } catch (err) {
       if (!usedFallback) {
