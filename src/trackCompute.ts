@@ -35,12 +35,20 @@ export interface ComputeTypeDetailInput {
   /** What step 6 last wrote, read back so an unchanged row is not rewritten. */
   numberOfPoints?: number | null;
   areainSqYard?: number | null;
+  quantity?: number | null;
 }
 
 export type TrackGeometryKind = "point" | "line" | "area";
 
 export interface ComputedTrackRecord {
   track: number;
+  /**
+   * The task this track IS, as TypeDetail holds it - the one that set its
+   * geometry. Null where no type could be resolved. Points of another task
+   * may still sit on the track: a valve on a pipe run belongs to the valve
+   * task, but the run's length belongs to the pipe task alone.
+   */
+  typeDetailId: string | null;
   geometry: TrackGeometryKind;
   numpoint: number;
   unitprice: number | null;
@@ -534,29 +542,49 @@ export function findLinkedTypeDetail(
   return pickBestTypeDetail(fallbackMatches, targetCat);
 }
 
+/** The fields step 6 maintains on a TypeDetail row. */
+export type TypeDetailRollupField =
+  | "numberOfPoints"
+  | "areainSqYard"
+  | "quantity";
+
 /** One row step 6 wants to write back onto TypeDetail. */
 export interface TypeDetailRollup {
   id: string;
   /** "12 Furnish and Install ...", for the line Compute reports. */
   label: string;
-  /** Only point and area tasks are rolled up; a line task is left alone. */
-  geometry: "point" | "area";
-  /** A point task: how many Location01 rows carry it. */
+  geometry: TrackGeometryKind;
+  /** A point task: how many Location01 rows carry it. Null on the others. */
   numberOfPoints: number | null;
-  /** An area task: the yd2 of its tracks, added up. */
+  /** An area task: the yd2 of its tracks, added up. Null on the others. */
   areainSqYard: number | null;
+  /**
+   * Every task: its tracks' quantities added up, in whatever unit the task
+   * is billed in - points for a point task, feet for a line, square yards
+   * for an area. The one figure that means the same thing for all three.
+   */
+  quantity: number | null;
   /** The tracks its points sit on, lowest first - shown in the report. */
   tracks: number[];
-  /** False where the stored value already says this, so the write is skipped. */
+  /** Only the fields whose stored value has actually moved are written. */
+  changedFields: TypeDetailRollupField[];
   changed: boolean;
+}
+
+/** Whether a stored float differs from a computed one, to the nearest cent. */
+function floatMoved(stored: number | null | undefined, computed: number): boolean {
+  if (stored == null) return true;
+  return Math.abs(stored - computed) > 0.005;
 }
 
 /**
  * Step 6: what each task in TypeDetail amounts to on the ground.
  *
- * A point task gets its count of Location01 rows; an area task gets the yd2
- * of every track its rows sit on, added up; a line task is left untouched,
- * since its length and price are already step 3's business.
+ * Every task gets a quantity - its tracks' step 3 quantities added up, in
+ * the unit it is billed in. A point task also gets its count of rows and
+ * an area task the yd2 of its tracks, which for those two are the same
+ * number by another name; a line task gets the quantity alone, since its
+ * run length is not a count or an area.
  *
  * Rows are matched to tasks the way the rest of Compute matches them - each
  * Location01 row is resolved through findLinkedTypeDetail - so a point
@@ -567,7 +595,13 @@ export interface TypeDetailRollup {
 export function rollUpTypeDetails(
   locations: ComputeLocationInput[],
   typeDetails: ComputeTypeDetailInput[],
-  computedTracks: Array<{ track: number; yd2: number }>
+  computedTracks: Array<{
+    track: number;
+    typeDetailId?: string | null;
+    geometry?: TrackGeometryKind;
+    yd2: number;
+    quan: number;
+  }>
 ): TypeDetailRollup[] {
   // Each task's own points, and the tracks they sit on. Built by walking the
   // points rather than searching per task, so one pass does both numbers.
@@ -586,53 +620,85 @@ export function rollUpTypeDetails(
     }
   }
 
-  const yd2ByTrack = new Map<number, number>();
+  // The tracks each task owns - the ones it gave their geometry to. Only
+  // these hand over their measured quantity, so a valve surveyed onto a
+  // pipe run cannot claim the run's length as its own.
+  const owned = new Map<string, Array<{ track: number; yd2: number; quan: number }>>();
   for (const tr of computedTracks) {
-    yd2ByTrack.set(tr.track, tr.yd2);
+    const ownerId = tr.typeDetailId ?? null;
+    if (!ownerId) continue;
+    const list = owned.get(ownerId);
+    const entry = { track: tr.track, yd2: tr.yd2, quan: tr.quan };
+    if (list) list.push(entry);
+    else owned.set(ownerId, [entry]);
   }
 
   const rollups: TypeDetailRollup[] = [];
   for (const td of typeDetails) {
     const geometry = normalizeTrackGeometry(extractRawGeometry(td));
-    if (geometry === "line") continue;
-
     const entry = tally.get(td.id);
-    const tracks = [...(entry?.tracks ?? [])].sort((a, b) => a - b);
+    const ownTracks = (owned.get(td.id) ?? []).sort((a, b) => a.track - b.track);
+
+    let numberOfPoints: number | null = null;
+    let areainSqYard: number | null = null;
+    let quantity: number;
+    let tracks: number[];
 
     if (geometry === "point") {
-      const numberOfPoints = entry?.points ?? 0;
-      rollups.push({
-        id: td.id,
-        label: typeLabel(td),
-        geometry,
-        numberOfPoints,
-        areainSqYard: null,
-        tracks,
-        changed: (td.numberOfPoints ?? null) !== numberOfPoints,
-      });
-      continue;
+      // A point task is billed by the piece, so its quantity is its own
+      // count of points wherever they were surveyed - including on another
+      // task's track, which is exactly where fittings and valves live.
+      numberOfPoints = entry?.points ?? 0;
+      quantity = numberOfPoints;
+      tracks = [...(entry?.tracks ?? [])].sort((a, b) => a - b);
+    } else {
+      // A line or area task is billed by what its own tracks measure.
+      const totalQuan = ownTracks.reduce((sum, t) => sum + t.quan, 0);
+      quantity = round2(totalQuan);
+      tracks = ownTracks.map((t) => t.track);
+      if (geometry === "area") {
+        areainSqYard = round2(ownTracks.reduce((sum, t) => sum + t.yd2, 0));
+      }
     }
 
-    // An area task: the whole of each track it touches. A track carrying
-    // more than one task would hand its area to each of them, so the number
-    // is only as clean as the tracks are.
-    let total = 0;
-    for (const trackNum of tracks) {
-      total += yd2ByTrack.get(trackNum) ?? 0;
+    const changedFields: TypeDetailRollupField[] = [];
+    if (floatMoved(td.quantity, quantity)) changedFields.push("quantity");
+    if (
+      numberOfPoints !== null &&
+      (td.numberOfPoints ?? null) !== numberOfPoints
+    ) {
+      changedFields.push("numberOfPoints");
     }
-    const areainSqYard = round2(total);
+    if (areainSqYard !== null && floatMoved(td.areainSqYard, areainSqYard)) {
+      changedFields.push("areainSqYard");
+    }
+
     rollups.push({
       id: td.id,
       label: typeLabel(td),
       geometry,
-      numberOfPoints: null,
+      numberOfPoints,
       areainSqYard,
+      quantity,
       tracks,
-      changed: Math.abs((td.areainSqYard ?? 0) - areainSqYard) > 0.005
-        || (td.areainSqYard == null && areainSqYard === 0),
+      changedFields,
+      changed: changedFields.length > 0,
     });
   }
   return rollups;
+}
+
+/**
+ * A task's tallies as one line for Compute's report. The quantity carries
+ * its own unit, so the three geometries read alike.
+ */
+export function describeRollup(r: TypeDetailRollup): string {
+  const unit =
+    r.geometry === "point" ? "point(s)" : r.geometry === "line" ? "ft" : "yd2";
+  const where = r.tracks.length
+    ? ` from track ${r.tracks.join(", ")}`
+    : "";
+  return `${r.label} - quantity ${r.quantity} ${unit}${where}`;
 }
 
 export function evaluateTrackCompute(
@@ -887,6 +953,7 @@ export function evaluateTrackCompute(
 
     computedTracks.push({
       track: trackNum,
+      typeDetailId: firstTypeDetail?.id ?? null,
       geometry,
       numpoint,
       unitprice,

@@ -16,6 +16,7 @@ import {
 import {
   type ComputeLocationInput,
   type ComputeTypeDetailInput,
+  describeRollup,
   evaluateTrackCompute,
   rollUpTypeDetails,
 } from "../../../src/trackCompute";
@@ -309,6 +310,7 @@ export const handler = async () => {
       tripCount: 0,
       tripsError: null,
       typeDetailUpdated: 0,
+      typeDetailTasks: 0,
       typeDetailPointTasks: 0,
       typeDetailAreaTasks: 0,
       typeDetailDetails: [],
@@ -523,30 +525,29 @@ export const handler = async () => {
   const areaTasks = rollups.filter((r) => r.geometry === "area").length;
   const typeDetailDetails = rollups
     .filter((r) => r.tracks.length > 0)
-    .map((r) =>
-      r.geometry === "point"
-        ? `${r.label} - ${r.numberOfPoints} point(s) on track ${r.tracks.join(", ")}`
-        : `${r.label} - ${r.areainSqYard} yd2 from track ${r.tracks.join(", ")}`
-    );
+    .map((r) => describeRollup(r));
 
   let typeDetailFailed = 0;
   await runBatched(
     changed.map((r) => async () => {
-      const isPoint = r.geometry === "point";
+      // Only the fields that moved, each under a placeholder, since
+      // "quantity" and the rest could otherwise collide with reserved words.
+      const names: Record<string, string> = { "#upd": "updatedAt" };
+      const values: Record<string, unknown> = { ":upd": now };
+      const sets: string[] = ["#upd = :upd"];
+      r.changedFields.forEach((field, i) => {
+        names[`#f${i}`] = field;
+        values[`:v${i}`] = r[field];
+        sets.push(`#f${i} = :v${i}`);
+      });
       try {
         await ddb.send(
           new UpdateCommand({
             TableName: typeDetailTable,
             Key: { id: r.id },
-            UpdateExpression: "SET #f = :v, #upd = :upd",
-            ExpressionAttributeNames: {
-              "#f": isPoint ? "numberOfPoints" : "areainSqYard",
-              "#upd": "updatedAt",
-            },
-            ExpressionAttributeValues: {
-              ":v": isPoint ? r.numberOfPoints : r.areainSqYard,
-              ":upd": now,
-            },
+            UpdateExpression: `SET ${sets.join(", ")}`,
+            ExpressionAttributeNames: names,
+            ExpressionAttributeValues: values,
           })
         );
       } catch {
@@ -566,6 +567,7 @@ export const handler = async () => {
     tripCount: trips.length,
     tripsError,
     typeDetailUpdated: changed.length - typeDetailFailed,
+    typeDetailTasks: rollups.length,
     typeDetailPointTasks: pointTasks,
     typeDetailAreaTasks: areaTasks,
     typeDetailDetails,

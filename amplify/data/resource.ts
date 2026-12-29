@@ -190,6 +190,7 @@ const schema = a.schema({
 
     // Step 6: the point and area tallies written back onto TypeDetail.
     typeDetailUpdated: a.integer(),
+    typeDetailTasks: a.integer(),
     typeDetailPointTasks: a.integer(),
     typeDetailAreaTasks: a.integer(),
     typeDetailDetails: a.string().array(),

@@ -28,6 +28,7 @@ import {
   type TrackGeometryKind,
   evaluateTrackCompute,
   extractRawGeometry,
+  describeRollup,
   findLinkedTypeDetail,
   normalizeTrackGeometry,
   rollUpTypeDetails,
@@ -3266,6 +3267,7 @@ function App() {
           tripCount
           tripsError
           typeDetailUpdated
+          typeDetailTasks
           typeDetailPointTasks
           typeDetailAreaTasks
           typeDetailDetails
@@ -3639,38 +3641,31 @@ function App() {
   async function runTypeDetailRollupStep(
     locRows: Parameters<typeof rollUpTypeDetails>[0],
     typeDetails: Parameters<typeof rollUpTypeDetails>[1],
-    computedTracks: Array<{ track: number; yd2: number }>
+    computedTracks: Array<{ track: number; yd2: number; quan: number }>
   ): Promise<{ state: "done" | "error"; text: string; details?: string[] }> {
     const rollups = rollUpTypeDetails(locRows, typeDetails, computedTracks);
     const changed = rollups.filter((r) => r.changed);
-    const pointCount = rollups.filter((r) => r.geometry === "point").length;
-    const areaCount = rollups.filter((r) => r.geometry === "area").length;
-
     const details = rollups
       .filter((r) => r.tracks.length > 0)
-      .map((r) =>
-        r.geometry === "point"
-          ? `${r.label} - ${r.numberOfPoints} point(s) on track ${r.tracks.join(", ")}`
-          : `${r.label} - ${r.areainSqYard} yd2 from track ${r.tracks.join(", ")}`
-      );
+      .map((r) => describeRollup(r));
 
     if (changed.length === 0) {
       return {
         state: "done",
-        text: `Step 6: TypeDetail already current - ${pointCount} point & ${areaCount} area task(s) checked.`,
+        text: `Step 6: TypeDetail already current - ${rollups.length} task(s) checked.`,
         details,
       };
     }
 
     try {
       await Promise.all(
-        changed.map((r) =>
-          client.models.TypeDetail.update(
-            r.geometry === "point"
-              ? { id: r.id, numberOfPoints: r.numberOfPoints }
-              : { id: r.id, areainSqYard: r.areainSqYard }
-          )
-        )
+        changed.map((r) => {
+          const patch: Record<string, unknown> = { id: r.id };
+          for (const field of r.changedFields) patch[field] = r[field];
+          return client.models.TypeDetail.update(
+            patch as Parameters<typeof client.models.TypeDetail.update>[0]
+          );
+        })
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : "update failed";
@@ -3683,7 +3678,7 @@ function App() {
 
     return {
       state: "done",
-      text: `Step 6: Updated ${changed.length} of ${pointCount + areaCount} task(s) - numberOfPoints on point tasks, areainSqYard on area tasks.`,
+      text: `Step 6: Updated ${changed.length} of ${rollups.length} task(s) - quantity on every task, plus numberOfPoints on point tasks and areainSqYard on area tasks.`,
       details,
     };
   }
@@ -3947,6 +3942,8 @@ function App() {
         const tdUpdated = Number(parsed.typeDetailUpdated ?? 0) || 0;
         const tdPoint = Number(parsed.typeDetailPointTasks ?? 0) || 0;
         const tdArea = Number(parsed.typeDetailAreaTasks ?? 0) || 0;
+        const tdTasks =
+          Number(parsed.typeDetailTasks ?? 0) || tdPoint + tdArea;
         const tdDetails = Array.isArray(parsed.typeDetailDetails)
           ? parsed.typeDetailDetails.map((x) => String(x))
           : [];
@@ -3959,8 +3956,8 @@ function App() {
           : {
               state: "done",
               text: tdUpdated
-                ? `Step 6: Updated ${tdUpdated} of ${tdPoint + tdArea} task(s) - numberOfPoints on point tasks, areainSqYard on area tasks.`
-                : `Step 6: TypeDetail already current - ${tdPoint} point & ${tdArea} area task(s) checked.`,
+                ? `Step 6: Updated ${tdUpdated} of ${tdTasks} task(s) - quantity on every task, plus numberOfPoints on point tasks and areainSqYard on area tasks.`
+                : `Step 6: TypeDetail already current - ${tdTasks} task(s) checked (${tdPoint} point, ${tdArea} area).`,
               details: tdDetails,
             };
       }
