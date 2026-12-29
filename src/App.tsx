@@ -618,8 +618,30 @@ function isPipeRow(row?: TypeDetailRow | null, category?: string): boolean {
   );
 }
 
-/** What step 2 wrote to a Track row, in one line. */
-function describeComputedTrack(rec: ComputedTrackRecord): string {
+/**
+ * The figures step 6 restates, keyed by track. Step 3 leaves a track that
+ * is billed by weight holding a count of pieces, so the report would
+ * otherwise show that count priced at the per-ton rate.
+ */
+function restatedByTrack(
+  locations: Parameters<typeof rollUpTypeDetails>[0],
+  typeDetails: Parameters<typeof rollUpTypeDetails>[1],
+  computedTracks: Parameters<typeof rollUpTypeDetails>[2]
+): Map<number, { quan: number; totalprice: number | null }> {
+  const out = new Map<number, { quan: number; totalprice: number | null }>();
+  for (const r of rollUpTypeDetails(locations, typeDetails, computedTracks)) {
+    for (const fix of r.trackQuanFixes) {
+      out.set(fix.track, { quan: fix.quan, totalprice: fix.totalprice });
+    }
+  }
+  return out;
+}
+
+/** What a Track row ends this run holding, in one line. */
+function describeComputedTrack(
+  rec: ComputedTrackRecord,
+  restated?: Map<number, { quan: number; totalprice: number | null }>
+): string {
   const money = (value: number | null) =>
     value == null
       ? "—"
@@ -627,13 +649,22 @@ function describeComputedTrack(rec: ComputedTrackRecord): string {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         })}`;
-  const unit =
-    rec.geometry === "point" ? "points" : rec.geometry === "line" ? "ft" : "yd²";
+  const fix = restated?.get(rec.track);
+  const quan = fix ? fix.quan : rec.quan;
+  const totalprice = fix ? fix.totalprice : rec.totalprice;
+  const unit = fix
+    ? "ton"
+    : rec.geometry === "point"
+      ? "points"
+      : rec.geometry === "line"
+        ? "ft"
+        : "yd²";
   const carried =
     rec.fitting == null
       ? ""
       : `, fitting ${rec.fitting}, valve ${rec.valve}, weight ${rec.weight}`;
-  return `Track ${rec.track} — ${rec.geometry}, ${rec.numpoint} point(s), width ${rec.width}, quan ${rec.quan} ${unit}, unit ${money(rec.unitprice)}, total ${money(rec.totalprice)}${carried}`;
+  const pieces = fix ? ` (${rec.numpoint} piece(s))` : "";
+  return `Track ${rec.track} — ${rec.geometry}, ${rec.numpoint} point(s), width ${rec.width}, quan ${quan} ${unit}${pieces}, unit ${money(rec.unitprice)}, total ${money(totalprice)}${carried}`;
 }
 
 /** Where Compute keeps the GeoJSON it generates. */
@@ -3425,6 +3456,11 @@ function App() {
     ]);
 
     const plan = evaluateTrackCompute(allLocations, allTypeDetails);
+    const restated = restatedByTrack(
+      allLocations,
+      allTypeDetails,
+      plan.computedTracks
+    );
     if (!plan.ok) {
       setComputeWindow({
         open: true,
@@ -3510,7 +3546,9 @@ function App() {
         {
           state: "done",
           text: `Step 2: Updated ${plan.computedTracks.length} Track row(s).`,
-          details: plan.computedTracks.map(describeComputedTrack),
+          details: plan.computedTracks.map((rec) =>
+            describeComputedTrack(rec, restated)
+          ),
         },
         {
           state: "done",
@@ -3539,7 +3577,9 @@ function App() {
         {
           state: "done",
           text: `Step 2: Updated ${plan.computedTracks.length} Track row(s).`,
-          details: plan.computedTracks.map(describeComputedTrack),
+          details: plan.computedTracks.map((rec) =>
+            describeComputedTrack(rec, restated)
+          ),
         },
         {
           state: "done",
@@ -3832,15 +3872,27 @@ function App() {
         if (typeof tr.track === "number") backendByTrack.set(tr.track, tr);
       }
 
+      // Step 3 leaves a fitting track holding a count of pieces and step 6
+      // restates it in tons, so the figure to expect in the table is the
+      // restated one. Without this the check reads every run's own step 6
+      // as a stale Lambda and redoes the whole thing.
+      const restated = restatedByTrack(
+        locRows,
+        liveTypeDetails,
+        verifiedPlan.computedTracks
+      );
+
       const needsReconcile =
         verifiedPlan.computedTracks.length !== backendByTrack.size ||
         verifiedPlan.computedTracks.some((expected) => {
           const actual = backendByTrack.get(expected.track);
           if (!actual) return true;
+          const expectedQuan =
+            restated.get(expected.track)?.quan ?? expected.quan;
           return (
             actual.geometry !== expected.geometry ||
             actual.numpoint !== expected.numpoint ||
-            Math.abs((actual.quan ?? 0) - expected.quan) > 0.01 ||
+            Math.abs((actual.quan ?? 0) - expectedQuan) > 0.01 ||
             Math.abs((actual.yd2 ?? 0) - expected.yd2) > 0.01
           );
         });
@@ -3904,7 +3956,9 @@ function App() {
           {
             state: "done",
             text: `Step 2–3: Computed ${tracksDone} Track row(s) (${ms} ms).`,
-            details: verifiedPlan.computedTracks.map(describeComputedTrack),
+            details: verifiedPlan.computedTracks.map((rec) =>
+              describeComputedTrack(rec, restated)
+            ),
           },
           {
             state: "done",
