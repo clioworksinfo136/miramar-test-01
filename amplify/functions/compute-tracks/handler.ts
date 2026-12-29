@@ -357,12 +357,17 @@ export const handler = async () => {
   }
 
   const activeTrackNums = new Set<number>();
+  // The row each track ends this run in, whether it was already there or is
+  // being inserted now, so step 6 can restate one it finds billed by weight.
+  const trackRowId = new Map<number, string>();
 
   // Step 2 & Step 3: upsert computed Track records.
   for (const rec of plan.computedTracks) {
     activeTrackNums.add(rec.track);
     const matches = existingByTrack.get(rec.track) ?? [];
     const primary = matches[0];
+    const rowId = primary?.id ?? crypto.randomUUID();
+    trackRowId.set(rec.track, rowId);
 
     if (primary) {
       ddbTasks.push(() =>
@@ -417,7 +422,7 @@ export const handler = async () => {
           new PutCommand({
             TableName: trackTable,
             Item: {
-              id: crypto.randomUUID(),
+              id: rowId,
               __typename: "Track",
               track: rec.track,
               geometry: rec.geometry,
@@ -528,33 +533,71 @@ export const handler = async () => {
     .map((r) => describeRollup(r));
 
   let typeDetailFailed = 0;
-  await runBatched(
-    changed.map((r) => async () => {
-      // Only the fields that moved, each under a placeholder, since
-      // "quantity" and the rest could otherwise collide with reserved words.
-      const names: Record<string, string> = { "#upd": "updatedAt" };
-      const values: Record<string, unknown> = { ":upd": now };
-      const sets: string[] = ["#upd = :upd"];
-      r.changedFields.forEach((field, i) => {
-        names[`#f${i}`] = field;
-        values[`:v${i}`] = r[field];
-        sets.push(`#f${i} = :v${i}`);
+  const typeDetailWrites: Array<() => Promise<void>> = [];
+
+  for (const r of changed) {
+    // The task's own columns: only the ones that moved, each under a
+    // placeholder, since "quantity" and the rest could otherwise collide
+    // with reserved words. A task may appear here for its Track rows alone,
+    // with nothing of its own to write.
+    if (r.changedFields.length > 0) {
+      typeDetailWrites.push(async () => {
+        const names: Record<string, string> = { "#upd": "updatedAt" };
+        const values: Record<string, unknown> = { ":upd": now };
+        const sets: string[] = ["#upd = :upd"];
+        r.changedFields.forEach((field, i) => {
+          names[`#f${i}`] = field;
+          values[`:v${i}`] = r[field];
+          sets.push(`#f${i} = :v${i}`);
+        });
+        try {
+          await ddb.send(
+            new UpdateCommand({
+              TableName: typeDetailTable,
+              Key: { id: r.id },
+              UpdateExpression: `SET ${sets.join(", ")}`,
+              ExpressionAttributeNames: names,
+              ExpressionAttributeValues: values,
+            })
+          );
+        } catch {
+          typeDetailFailed += 1;
+        }
       });
-      try {
-        await ddb.send(
-          new UpdateCommand({
-            TableName: typeDetailTable,
-            Key: { id: r.id },
-            UpdateExpression: `SET ${sets.join(", ")}`,
-            ExpressionAttributeNames: names,
-            ExpressionAttributeValues: values,
-          })
-        );
-      } catch {
-        typeDetailFailed += 1;
-      }
-    })
-  );
+    }
+
+    // A track this task owns that step 3 left holding a count of pieces,
+    // restated in the unit the task is billed in.
+    for (const fix of r.trackQuanFixes) {
+      const id = trackRowId.get(fix.track);
+      if (!id) continue;
+      typeDetailWrites.push(async () => {
+        try {
+          await ddb.send(
+            new UpdateCommand({
+              TableName: trackTable,
+              Key: { id },
+              UpdateExpression: "SET #q = :q, #tp = :tp, #upd = :upd",
+              ExpressionAttributeNames: {
+                "#q": "quan",
+                "#tp": "totalprice",
+                "#upd": "updatedAt",
+              },
+              ExpressionAttributeValues: {
+                ":q": fix.quan,
+                ":tp": fix.totalprice,
+                ":upd": now,
+              },
+            })
+          );
+        } catch {
+          typeDetailFailed += 1;
+        }
+      });
+    }
+  }
+
+  await runBatched(typeDetailWrites);
 
   return {
     ok: true,

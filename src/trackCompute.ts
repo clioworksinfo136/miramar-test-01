@@ -593,7 +593,19 @@ export interface TypeDetailRollup {
   quantity: number | null;
   /** The tracks its points sit on, lowest first - shown in the report. */
   tracks: number[];
-  /** Only the fields whose stored value has actually moved are written. */
+  /**
+   * Track rows this task owns whose quan step 3 left as a count of pieces
+   * when the task is billed by weight. Empty for every task but a fitting.
+   */
+  trackQuanFixes: Array<{
+    track: number;
+    quan: number;
+    totalprice: number | null;
+  }>;
+  /**
+   * Only the task's own columns whose stored value has moved. Empty beside
+   * a non-empty trackQuanFixes means only a Track row needs restating.
+   */
   changedFields: TypeDetailRollupField[];
   changed: boolean;
 }
@@ -626,10 +638,22 @@ export function rollUpTypeDetails(
     track: number;
     typeDetailId?: string | null;
     geometry?: TrackGeometryKind;
+    unitprice?: number | null;
     yd2: number;
     quan: number;
   }>
 ): TypeDetailRollup[] {
+  // The points of each track, so a track billed by weight can be weighed
+  // here rather than in step 3.
+  const rowsByTrack = new Map<number, ComputeLocationInput[]>();
+  for (const loc of locations) {
+    const track = Math.trunc(Number(loc.track));
+    if (!Number.isFinite(track)) continue;
+    const list = rowsByTrack.get(track);
+    if (list) list.push(loc);
+    else rowsByTrack.set(track, [loc]);
+  }
+
   // Each task's own points, and the tracks they sit on. Built by walking the
   // points rather than searching per task, so one pass does both numbers.
   const tally = new Map<string, { points: number; tracks: Set<number> }>();
@@ -650,12 +674,27 @@ export function rollUpTypeDetails(
   // The tracks each task owns - the ones it gave their geometry to. Only
   // these hand over their measured quantity, so a valve surveyed onto a
   // pipe run cannot claim the run's length as its own.
-  const owned = new Map<string, Array<{ track: number; yd2: number; quan: number }>>();
+  const owned = new Map<
+    string,
+    Array<{
+      track: number;
+      yd2: number;
+      quan: number;
+      unitprice: number | null;
+      geometry: TrackGeometryKind | null;
+    }>
+  >();
   for (const tr of computedTracks) {
     const ownerId = tr.typeDetailId ?? null;
     if (!ownerId) continue;
     const list = owned.get(ownerId);
-    const entry = { track: tr.track, yd2: tr.yd2, quan: tr.quan };
+    const entry = {
+      track: tr.track,
+      yd2: tr.yd2,
+      quan: tr.quan,
+      unitprice: tr.unitprice ?? null,
+      geometry: tr.geometry ?? null,
+    };
     if (list) list.push(entry);
     else owned.set(ownerId, [entry]);
   }
@@ -670,6 +709,7 @@ export function rollUpTypeDetails(
     let areainSqYard: number | null = null;
     let quantity: number;
     let tracks: number[];
+    let trackQuanFixes: TypeDetailRollup["trackQuanFixes"] = [];
 
     if (geometry === "point") {
       // A point task's figures come from its own points wherever they were
@@ -678,10 +718,31 @@ export function rollUpTypeDetails(
       // of pieces; the quantity follows the unit the task is billed in, so
       // a fitting is weighed and everything else is counted.
       numberOfPoints = entry?.points ?? 0;
-      quantity = isFittingTask(td)
+      const weighed = isFittingTask(td);
+      quantity = weighed
         ? round2((tdUnitWeight(td) ?? 0) * numberOfPoints)
         : numberOfPoints;
       tracks = [...(entry?.tracks ?? [])].sort((a, b) => a - b);
+
+      if (weighed) {
+        // Step 3 left this task's own tracks holding a count of pieces, so
+        // restate each in tons - what its points weigh, summed one point at
+        // a time, since a track may carry more than this task's pieces.
+        // Only a track the task owns is restated: fittings riding on a pipe
+        // run leave that run its length.
+        trackQuanFixes = ownTracks.flatMap((t) => {
+          const quan = sumUnitWeight(rowsByTrack.get(t.track) ?? [], typeDetails);
+          if (!floatMoved(t.quan, quan)) return [];
+          return [
+            {
+              track: t.track,
+              quan,
+              totalprice:
+                t.unitprice != null ? round2(quan * t.unitprice) : null,
+            },
+          ];
+        });
+      }
     } else {
       // A line or area task is billed by what its own tracks measure.
       const totalQuan = ownTracks.reduce((sum, t) => sum + t.quan, 0);
@@ -712,8 +773,11 @@ export function rollUpTypeDetails(
       areainSqYard,
       quantity,
       tracks,
+      trackQuanFixes,
       changedFields,
-      changed: changedFields.length > 0,
+      // There is work to do if the task's own columns moved or one of its
+      // Track rows still needs restating - the two are written separately.
+      changed: changedFields.length > 0 || trackQuanFixes.length > 0,
     });
   }
   return rollups;
@@ -965,12 +1029,11 @@ export function evaluateTrackCompute(
     let quan = 0;
 
     if (geometry === "point") {
-      // A point item is billed by the piece - except a fitting, which is
-      // billed by the ton. Those tracks are measured by what their points
-      // weigh, so the quantity is in the unit the task is priced in.
-      quan = isFittingTask(firstTypeDetail)
-        ? sumUnitWeight(rows, typeDetails)
-        : numpoint;
+      // The plain count of pieces. A fitting is billed by the ton rather
+      // than the piece, but that is step 6's business: it weighs the task
+      // and restates this quantity, so the weight is worked out in one
+      // place for the Track row and for TypeDetail alike.
+      quan = numpoint;
       ft2 = 0;
       yd2 = 0;
     } else if (geometry === "line") {

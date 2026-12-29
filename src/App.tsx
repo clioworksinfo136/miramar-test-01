@@ -3641,7 +3641,13 @@ function App() {
   async function runTypeDetailRollupStep(
     locRows: Parameters<typeof rollUpTypeDetails>[0],
     typeDetails: Parameters<typeof rollUpTypeDetails>[1],
-    computedTracks: Array<{ track: number; yd2: number; quan: number }>
+    computedTracks: Array<{
+      track: number;
+      typeDetailId?: string | null;
+      unitprice?: number | null;
+      yd2: number;
+      quan: number;
+    }>
   ): Promise<{ state: "done" | "error"; text: string; details?: string[] }> {
     const rollups = rollUpTypeDetails(locRows, typeDetails, computedTracks);
     const changed = rollups.filter((r) => r.changed);
@@ -3657,16 +3663,41 @@ function App() {
       };
     }
 
-    try {
-      await Promise.all(
-        changed.map((r) => {
-          const patch: Record<string, unknown> = { id: r.id };
-          for (const field of r.changedFields) patch[field] = r[field];
-          return client.models.TypeDetail.update(
-            patch as Parameters<typeof client.models.TypeDetail.update>[0]
-          );
-        })
+    // A track billed by weight still holds step 3's count of pieces. The
+    // Track rows were written moments ago, so read back the ids to restate
+    // the ones this step weighed.
+    const fixes = changed.flatMap((r) => r.trackQuanFixes);
+    let idByTrack = new Map<number, string>();
+    if (fixes.length > 0 && client.models.Track) {
+      const rows = await listAllModelRows((opts) =>
+        client.models.Track.list(opts)
       );
+      idByTrack = new Map(rows.map((row) => [row.track, row.id]));
+    }
+
+    try {
+      await Promise.all([
+        ...changed
+          .filter((r) => r.changedFields.length > 0)
+          .map((r) => {
+            const patch: Record<string, unknown> = { id: r.id };
+            for (const field of r.changedFields) patch[field] = r[field];
+            return client.models.TypeDetail.update(
+              patch as Parameters<typeof client.models.TypeDetail.update>[0]
+            );
+          }),
+        ...fixes.flatMap((fix) => {
+          const id = idByTrack.get(fix.track);
+          if (!id) return [];
+          return [
+            client.models.Track.update({
+              id,
+              quan: fix.quan,
+              totalprice: fix.totalprice,
+            }),
+          ];
+        }),
+      ]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "update failed";
       return {
@@ -3678,7 +3709,7 @@ function App() {
 
     return {
       state: "done",
-      text: `Step 6: Updated ${changed.length} of ${rollups.length} task(s) - quantity on every task, plus numberOfPoints on point tasks and areainSqYard on area tasks.`,
+      text: `Step 6: Updated ${changed.length} of ${rollups.length} task(s) - quantity on every task, plus numberOfPoints on point tasks and areainSqYard on area tasks${fixes.length > 0 ? `, and restated ${fixes.length} track(s) billed by weight` : ""}.`,
       details,
     };
   }
