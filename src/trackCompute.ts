@@ -229,6 +229,33 @@ function tdUnitWeight(td: ComputeTypeDetailInput): number | null {
   );
 }
 
+/**
+ * A fitting is bought by the ton, not by the piece: every Fitting task in
+ * the catalogue is measured in TON and carries a unitWeight. So a fitting
+ * task's quantity is the weight it adds up to, where another point task's
+ * is simply how many there are.
+ */
+function isFittingTask(td?: ComputeTypeDetailInput | null): boolean {
+  return td != null && cleanText(tdCategory(td)) === "fitting";
+}
+
+/**
+ * Each point's own type's unitWeight, added up. A type with no unitWeight
+ * on file adds nothing, rather than guessing a figure for it.
+ */
+function sumUnitWeight(
+  rows: ComputeLocationInput[],
+  typeDetails: ComputeTypeDetailInput[]
+): number {
+  let total = 0;
+  for (const row of rows) {
+    const rowTd = findLinkedTypeDetail(row, typeDetails);
+    const w = rowTd ? tdUnitWeight(rowTd) : null;
+    if (w != null) total += w;
+  }
+  return round2(total);
+}
+
 function typeLabel(td: ComputeTypeDetailInput): string {
   return `${tdTaskNumber(td)} ${tdTaskName(td)}`.trim();
 }
@@ -645,11 +672,15 @@ export function rollUpTypeDetails(
     let tracks: number[];
 
     if (geometry === "point") {
-      // A point task is billed by the piece, so its quantity is its own
-      // count of points wherever they were surveyed - including on another
-      // task's track, which is exactly where fittings and valves live.
+      // A point task's figures come from its own points wherever they were
+      // surveyed - including on another task's track, which is exactly
+      // where fittings and valves live. numberOfPoints is always the count
+      // of pieces; the quantity follows the unit the task is billed in, so
+      // a fitting is weighed and everything else is counted.
       numberOfPoints = entry?.points ?? 0;
-      quantity = numberOfPoints;
+      quantity = isFittingTask(td)
+        ? round2((tdUnitWeight(td) ?? 0) * numberOfPoints)
+        : numberOfPoints;
       tracks = [...(entry?.tracks ?? [])].sort((a, b) => a - b);
     } else {
       // A line or area task is billed by what its own tracks measure.
@@ -694,7 +725,13 @@ export function rollUpTypeDetails(
  */
 export function describeRollup(r: TypeDetailRollup): string {
   const unit =
-    r.geometry === "point" ? "point(s)" : r.geometry === "line" ? "ft" : "yd2";
+    r.geometry === "line"
+      ? "ft"
+      : r.geometry === "area"
+        ? "yd2"
+        : r.numberOfPoints !== null && r.quantity !== r.numberOfPoints
+          ? `ton (${r.numberOfPoints} piece(s))`
+          : "point(s)";
   const where = r.tracks.length
     ? ` from track ${r.tracks.join(", ")}`
     : "";
@@ -928,7 +965,12 @@ export function evaluateTrackCompute(
     let quan = 0;
 
     if (geometry === "point") {
-      quan = numpoint;
+      // A point item is billed by the piece - except a fitting, which is
+      // billed by the ton. Those tracks are measured by what their points
+      // weigh, so the quantity is in the unit the task is priced in.
+      quan = isFittingTask(firstTypeDetail)
+        ? sumUnitWeight(rows, typeDetails)
+        : numpoint;
       ft2 = 0;
       yd2 = 0;
     } else if (geometry === "line") {
