@@ -18,8 +18,9 @@ const backend = defineBackend({
 
 const computeLambda = backend.computeTracks.resources.lambda;
 backend.data.resources.tables['Location01'].grantReadWriteData(computeLambda);
-backend.data.resources.tables['TypeDetail'].grantReadData(computeLambda);
+backend.data.resources.tables['TypeDetail'].grantReadWriteData(computeLambda);
 backend.data.resources.tables['Track'].grantReadWriteData(computeLambda);
+backend.data.resources.tables['Date'].grantReadWriteData(computeLambda);
 backend.storage.resources.bucket.grantReadWrite(computeLambda);
 
 backend.computeTracks.addEnvironment(
@@ -33,6 +34,10 @@ backend.computeTracks.addEnvironment(
 backend.computeTracks.addEnvironment(
   'TRACK_TABLE',
   backend.data.resources.tables['Track'].tableName
+);
+backend.computeTracks.addEnvironment(
+  'DATE_TABLE',
+  backend.data.resources.tables['Date'].tableName
 );
 backend.computeTracks.addEnvironment(
   'BUCKET_NAME',

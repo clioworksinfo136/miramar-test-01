@@ -172,6 +172,28 @@ const schema = a.schema({
     lineCount: a.integer(),
     areaCount: a.integer(),
     durationMs: a.integer(),
+
+    // Step 0: the Date table brought back in line with the points, and
+    // last run's GeoJSON cleared. Each part reports its own error, so one
+    // failing does not hide what the others did.
+    dateDuplicatesRemoved: a.integer(),
+    dateDuplicateDates: a.string().array(),
+    dateOrphansRemoved: a.integer(),
+    dateOrphanDates: a.string().array(),
+    dateError: a.string(),
+    filesRemoved: a.integer(),
+    filesError: a.string(),
+
+    // Step 5: trips.json for the animation.
+    tripCount: a.integer(),
+    tripsError: a.string(),
+
+    // Step 6: the point and area tallies written back onto TypeDetail.
+    typeDetailUpdated: a.integer(),
+    typeDetailPointTasks: a.integer(),
+    typeDetailAreaTasks: a.integer(),
+    typeDetailDetails: a.string().array(),
+    typeDetailError: a.string(),
   }),
 
   computeTracks: a

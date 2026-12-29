@@ -3256,6 +3256,20 @@ function App() {
           lineCount
           areaCount
           durationMs
+          dateDuplicatesRemoved
+          dateDuplicateDates
+          dateOrphansRemoved
+          dateOrphanDates
+          dateError
+          filesRemoved
+          filesError
+          tripCount
+          tripsError
+          typeDetailUpdated
+          typeDetailPointTasks
+          typeDetailAreaTasks
+          typeDetailDetails
+          typeDetailError
         }
       }`
     );
@@ -3311,6 +3325,75 @@ function App() {
     return { errorMessage: typedErrText || "Compute mutation failed." };
   }
 
+  /** The two step 0 lines, from whichever side actually did the tidying. */
+  function showStep0(result: {
+    removedDuplicates: number;
+    duplicateDates: string[];
+    removedOrphans: number;
+    orphanDates: string[];
+    dateError?: string | null;
+    filesRemoved: number;
+    filesError?: string | null;
+  }) {
+    const parts: string[] = [];
+    if (result.removedDuplicates) {
+      parts.push(
+        `removed ${result.removedDuplicates} duplicate row(s): ${result.duplicateDates.join(", ")}`
+      );
+    }
+    if (result.removedOrphans) {
+      parts.push(
+        `removed ${result.removedOrphans} row(s) for ${result.orphanDates.length} date(s) with no point: ${result.orphanDates.join(", ")}`
+      );
+    }
+    setDateCleanup(
+      result.dateError
+        ? { state: "error", text: `Step 0: Date table - ${result.dateError}.` }
+        : parts.length
+          ? { state: "done", text: `Step 0: Date table - ${parts.join("; ")}.` }
+          : {
+              state: "done",
+              text: "Step 0: Date table holds one record per surveyed date.",
+            }
+    );
+    setFileCleanup(
+      result.filesError
+        ? { state: "error", text: `Step 0: GeoJSON files - ${result.filesError}.` }
+        : {
+            state: "done",
+            text: result.filesRemoved
+              ? `Step 0: Deleted ${result.filesRemoved} GeoJSON file(s) from the last run.`
+              : "Step 0: No GeoJSON files left from an earlier run.",
+          }
+    );
+  }
+
+  /**
+   * Step 0 done here, for the fallback path only: the function does its own
+   * when it is reachable.
+   */
+  async function runBrowserStep0() {
+    setDateCleanup({
+      state: "running",
+      text: "Step 0: Checking the Date table against the points…",
+    });
+    const cleanup = await tidyDateRows();
+    setFileCleanup({
+      state: "running",
+      text: "Step 0: Deleting the GeoJSON files from the last run…",
+    });
+    const files = await clearGeneratedGeoJson();
+    showStep0({
+      removedDuplicates: cleanup.removedDuplicates,
+      duplicateDates: cleanup.duplicateDates,
+      removedOrphans: cleanup.removedOrphans,
+      orphanDates: cleanup.orphanDates,
+      dateError: cleanup.error ?? null,
+      filesRemoved: files.removed,
+      filesError: files.error ?? null,
+    });
+  }
+
   async function refreshLocationsAndTracks() {
     const [locRows] = await Promise.all([
       listAllModelRows((opts) => client.models.Location01.list(opts)),
@@ -3320,6 +3403,8 @@ function App() {
   }
 
   async function runClientComputeFallback(startedAt: number) {
+    // The function could not be reached, so step 0 is done here too.
+    await runBrowserStep0();
     setComputeWindow({
       open: true,
       status: "running",
@@ -3626,55 +3711,18 @@ function App() {
 
     let usedFallback = false;
     try {
-      // Step 0 starts on the Date table: one record per date, and no record
-      // for a date nothing was surveyed on.
       setDateCleanup({
         state: "running",
         text: "Step 0: Checking the Date table against the points…",
       });
-      const cleanup = await tidyDateRows();
-      const cleanupParts: string[] = [];
-      if (cleanup.removedDuplicates) {
-        cleanupParts.push(
-          `removed ${cleanup.removedDuplicates} duplicate row(s): ${cleanup.duplicateDates.join(", ")}`
-        );
-      }
-      if (cleanup.removedOrphans) {
-        cleanupParts.push(
-          `removed ${cleanup.removedOrphans} row(s) for ${cleanup.orphanDates.length} date(s) with no point: ${cleanup.orphanDates.join(", ")}`
-        );
-      }
-      setDateCleanup(
-        cleanup.error
-          ? { state: "error", text: `Step 0: Date table - ${cleanup.error}.` }
-          : cleanupParts.length
-            ? {
-                state: "done",
-                text: `Step 0: Date table - ${cleanupParts.join("; ")}.`,
-              }
-            : {
-                state: "done",
-                text: "Step 0: Date table holds one record per surveyed date.",
-              }
-      );
-
-      // Still step 0: clear the GeoJSON this run is about to replace.
       setFileCleanup({
         state: "running",
         text: "Step 0: Deleting the GeoJSON files from the last run…",
       });
-      const files = await clearGeneratedGeoJson();
-      setFileCleanup(
-        files.error
-          ? { state: "error", text: `Step 0: GeoJSON files - ${files.error}.` }
-          : {
-              state: "done",
-              text: files.removed
-                ? `Step 0: Deleted ${files.removed} GeoJSON file(s) from the last run.`
-                : "Step 0: No GeoJSON files left from an earlier run.",
-            }
-      );
 
+      // Step 0 now belongs to the function, which does it with the rows it
+      // has already scanned. What comes back is only reported here; the
+      // browser repeats the work solely on the fallback path below.
       const liveCall = await invokeComputeTracksLive();
       if (liveCall.unsupported) {
         usedFallback = true;
@@ -3692,6 +3740,23 @@ function App() {
       }
 
       const parsed = liveCall.parsed ?? null;
+      if (parsed) {
+        const num = (v: unknown) => Number(v ?? 0) || 0;
+        const list = (v: unknown) =>
+          Array.isArray(v) ? v.map((x) => String(x)) : [];
+        const text = (v: unknown) =>
+          typeof v === "string" && v.trim() ? v : null;
+        showStep0({
+          removedDuplicates: num(parsed.dateDuplicatesRemoved),
+          duplicateDates: list(parsed.dateDuplicateDates),
+          removedOrphans: num(parsed.dateOrphansRemoved),
+          orphanDates: list(parsed.dateOrphanDates),
+          dateError: text(parsed.dateError),
+          filesRemoved: num(parsed.filesRemoved),
+          filesError: text(parsed.filesError),
+        });
+      }
+
       if (!parsed || parsed.ok === false) {
         const rawErr = String(parsed?.error ?? "Track validation failed.");
         const parts = rawErr
@@ -3828,24 +3893,78 @@ function App() {
           { state: "running", text: "Step 5: Building trips.json for the animation…" },
         ],
       });
-      const tripStep = await runTripStep(locRows, liveTypeDetails);
-      setComputeWindow({
-        open: true,
-        status: "running",
-        steps: [
-          ...mainSteps,
-          tripStep,
-          {
-            state: "running",
-            text: "Step 6: Tallying point & area tasks into TypeDetail…",
-          },
-        ],
-      });
-      const rollupStep = await runTypeDetailRollupStep(
-        locRows,
-        liveTypeDetails,
-        verifiedPlan.computedTracks
-      );
+      // Steps 5 and 6 ran in the function too. They are only redone here
+      // when the browser had to redo the steps before them, since the
+      // files and tallies would then be built from numbers since replaced.
+      let tripStep: (typeof computeWindow.steps)[number];
+      let rollupStep: (typeof computeWindow.steps)[number];
+
+      if (needsReconcile) {
+        setComputeWindow({
+          open: true,
+          status: "running",
+          steps: [
+            ...mainSteps,
+            { state: "running", text: "Step 5: Rebuilding trips.json…" },
+          ],
+        });
+        tripStep = await runTripStep(locRows, liveTypeDetails);
+        setComputeWindow({
+          open: true,
+          status: "running",
+          steps: [
+            ...mainSteps,
+            tripStep,
+            {
+              state: "running",
+              text: "Step 6: Tallying point & area tasks into TypeDetail…",
+            },
+          ],
+        });
+        rollupStep = await runTypeDetailRollupStep(
+          locRows,
+          liveTypeDetails,
+          verifiedPlan.computedTracks
+        );
+      } else {
+        const tripsErr =
+          typeof parsed.tripsError === "string" && parsed.tripsError.trim()
+            ? parsed.tripsError
+            : null;
+        const tripCount = Number(parsed.tripCount ?? 0) || 0;
+        tripStep = tripsErr
+          ? { state: "error", text: `Step 5: trips.json - ${tripsErr}.` }
+          : {
+              state: "done",
+              text: `Step 5: Saved trips.json - ${tripCount} line track(s) for the animation.`,
+            };
+
+        const tdErr =
+          typeof parsed.typeDetailError === "string" &&
+          parsed.typeDetailError.trim()
+            ? parsed.typeDetailError
+            : null;
+        const tdUpdated = Number(parsed.typeDetailUpdated ?? 0) || 0;
+        const tdPoint = Number(parsed.typeDetailPointTasks ?? 0) || 0;
+        const tdArea = Number(parsed.typeDetailAreaTasks ?? 0) || 0;
+        const tdDetails = Array.isArray(parsed.typeDetailDetails)
+          ? parsed.typeDetailDetails.map((x) => String(x))
+          : [];
+        rollupStep = tdErr
+          ? {
+              state: "error",
+              text: `Step 6: Could not write TypeDetail totals - ${tdErr}.`,
+              details: tdDetails,
+            }
+          : {
+              state: "done",
+              text: tdUpdated
+                ? `Step 6: Updated ${tdUpdated} of ${tdPoint + tdArea} task(s) - numberOfPoints on point tasks, areainSqYard on area tasks.`
+                : `Step 6: TypeDetail already current - ${tdPoint} point & ${tdArea} area task(s) checked.`,
+              details: tdDetails,
+            };
+      }
+
       setComputeWindow({
         open: true,
         status: "done",
