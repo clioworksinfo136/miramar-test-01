@@ -3749,7 +3749,7 @@ function App() {
 
     return {
       state: "done",
-      text: `Step 6: Updated ${changed.length} of ${rollups.length} task(s) - quantity on every task, plus numberOfPoints on point tasks and areainSqYard on area tasks${fixes.length > 0 ? `, and restated ${fixes.length} track(s) billed by weight` : ""}.`,
+      text: `Step 6: Updated ${changed.length} of ${rollups.length} task(s) - quantity and price on every task, plus numberOfPoints on point tasks and areainSqYard on area tasks${fixes.length > 0 ? `, and restated ${fixes.length} track(s) billed by weight` : ""}.`,
       details,
     };
   }
@@ -4041,7 +4041,7 @@ function App() {
           : {
               state: "done",
               text: tdUpdated
-                ? `Step 6: Updated ${tdUpdated} of ${tdTasks} task(s) - quantity on every task, plus numberOfPoints on point tasks and areainSqYard on area tasks.`
+                ? `Step 6: Updated ${tdUpdated} of ${tdTasks} task(s) - quantity and price on every task, plus numberOfPoints on point tasks and areainSqYard on area tasks.`
                 : `Step 6: TypeDetail already current - ${tdTasks} task(s) checked (${tdPoint} point, ${tdArea} area).`,
               details: tdDetails,
             };

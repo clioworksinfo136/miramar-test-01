@@ -36,6 +36,7 @@ export interface ComputeTypeDetailInput {
   numberOfPoints?: number | null;
   areainSqYard?: number | null;
   quantity?: number | null;
+  price?: number | null;
 }
 
 export type TrackGeometryKind = "point" | "line" | "area";
@@ -573,7 +574,8 @@ export function findLinkedTypeDetail(
 export type TypeDetailRollupField =
   | "numberOfPoints"
   | "areainSqYard"
-  | "quantity";
+  | "quantity"
+  | "price";
 
 /** One row step 6 wants to write back onto TypeDetail. */
 export interface TypeDetailRollup {
@@ -591,6 +593,12 @@ export interface TypeDetailRollup {
    * for an area. The one figure that means the same thing for all three.
    */
   quantity: number | null;
+  /**
+   * unitPrice x quantity - what the measured work comes to. Null where the
+   * task has no unit price on file, and then left as stored rather than
+   * blanked, since there is nothing to compute it from.
+   */
+  price: number | null;
   /** The tracks its points sit on, lowest first - shown in the report. */
   tracks: number[];
   /**
@@ -709,6 +717,7 @@ export function rollUpTypeDetails(
     let areainSqYard: number | null = null;
     let quantity: number;
     let tracks: number[];
+    let price: number | null = null;
     let trackQuanFixes: TypeDetailRollup["trackQuanFixes"] = [];
 
     if (geometry === "point") {
@@ -753,8 +762,15 @@ export function rollUpTypeDetails(
       }
     }
 
+    // The measured work's value, in step with the quantity just worked out.
+    const unitPrice = tdUnitPrice(td);
+    if (unitPrice != null) price = round2(quantity * unitPrice);
+
     const changedFields: TypeDetailRollupField[] = [];
     if (floatMoved(td.quantity, quantity)) changedFields.push("quantity");
+    if (price !== null && floatMoved(td.price, price)) {
+      changedFields.push("price");
+    }
     if (
       numberOfPoints !== null &&
       (td.numberOfPoints ?? null) !== numberOfPoints
@@ -772,6 +788,7 @@ export function rollUpTypeDetails(
       numberOfPoints,
       areainSqYard,
       quantity,
+      price,
       tracks,
       trackQuanFixes,
       changedFields,
@@ -799,7 +816,14 @@ export function describeRollup(r: TypeDetailRollup): string {
   const where = r.tracks.length
     ? ` from track ${r.tracks.join(", ")}`
     : "";
-  return `${r.label} - quantity ${r.quantity} ${unit}${where}`;
+  const money =
+    r.price == null
+      ? ""
+      : ` = $${r.price.toLocaleString("en-US", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`;
+  return `${r.label} - quantity ${r.quantity} ${unit}${where}${money}`;
 }
 
 export function evaluateTrackCompute(
