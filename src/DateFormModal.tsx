@@ -53,6 +53,13 @@ export const WEATHER_FLAGS = [
 export type Shift = "Day" | "Night";
 export const SHIFTS: ReadonlyArray<Shift> = ["Day", "Night"];
 
+/** Who signs the day off, for the Contractor Title field. */
+export const CONTRACTOR_TITLES = [
+  "Superintendent",
+  "Foreman",
+  "Supervisor",
+] as const;
+
 type FlagKey = (typeof WEATHER_FLAGS)[number][0];
 
 type DateFormModalProps = {
@@ -326,11 +333,30 @@ export function DateFormModal({
           </label>
           <label className="date-modal__field">
             Contractor Title
-            <input
-              type="text"
+            <select
               value={contractorTitle}
               onChange={(e) => setContractorTitle(e.target.value)}
-            />
+            >
+              <option value="">Select…</option>
+              {CONTRACTOR_TITLES.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+              {/*
+                A day recorded before this list existed may hold something
+                not on it. Offer it too, so opening the form does not
+                quietly replace what was entered.
+              */}
+              {contractorTitle !== "" &&
+                !CONTRACTOR_TITLES.includes(
+                  contractorTitle as (typeof CONTRACTOR_TITLES)[number]
+                ) && (
+                  <option value={contractorTitle}>
+                    {contractorTitle} (not on the list)
+                  </option>
+                )}
+            </select>
           </label>
           <label className="date-modal__field date-modal__field--full">
             General Observations

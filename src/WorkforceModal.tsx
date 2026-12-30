@@ -30,6 +30,19 @@ type Props = {
   onSave: (lines: WorkforceLine[]) => void;
 };
 
+/**
+ * What a crew line can be. Title case to match what the form already
+ * holds, so a day recorded before this list existed keeps its wording.
+ */
+export const CLASSIFICATIONS = [
+  "Foreman",
+  "Supervisor",
+  "Pipe Layers",
+  "Equipment Operators",
+  "Welders",
+  "Labors",
+] as const;
+
 let nextKey = 1;
 
 function blankLine(): WorkforceLine {
@@ -152,14 +165,34 @@ export default function WorkforceModal({
                       />
                     </td>
                     <td>
-                      <input
-                        type="text"
+                      <select
+                        className="usage-sheet__select"
                         value={line.classification}
                         aria-label="Classification or duties"
                         onChange={(e) =>
                           patch(line.key, { classification: e.target.value })
                         }
-                      />
+                      >
+                        <option value="">Select…</option>
+                        {CLASSIFICATIONS.map((name) => (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        ))}
+                        {/*
+                          A day recorded before this list existed may hold
+                          something not on it. Offer it too, so opening the
+                          form does not quietly replace what was entered.
+                        */}
+                        {line.classification !== "" &&
+                          !CLASSIFICATIONS.includes(
+                            line.classification as (typeof CLASSIFICATIONS)[number]
+                          ) && (
+                            <option value={line.classification}>
+                              {line.classification} (not on the list)
+                            </option>
+                          )}
+                      </select>
                     </td>
                     <td className="usage-sheet__remove">
                       <button

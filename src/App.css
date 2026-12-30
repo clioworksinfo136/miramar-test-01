@@ -677,6 +677,7 @@ button.is-secondary {
 }
 
 .date-modal__field input,
+.date-modal__field select,
 .date-modal__field textarea {
   padding: 5px 7px;
   border: 1px solid #c9c9c9;
