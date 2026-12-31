@@ -637,6 +637,39 @@ function restatedByTrack(
   return out;
 }
 
+/**
+ * A Track row as the function left it, in one line. Read from the stored
+ * row rather than worked out again, so it reports what is actually in the
+ * table - step 6's restatement included.
+ */
+function describeTrackRow(row: TrackRow): string {
+  const money = (value: number | null | undefined) =>
+    value == null
+      ? "—"
+      : `$${value.toLocaleString("en-US", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`;
+  const quan = row.quan ?? 0;
+  const numpoint = row.numpoint ?? 0;
+  // A point track whose quantity is not its count of pieces was weighed:
+  // step 6 restated it in the unit the task is billed in.
+  const weighed = row.geometry === "point" && quan !== numpoint;
+  const unit = weighed
+    ? "ton"
+    : row.geometry === "point"
+      ? "points"
+      : row.geometry === "line"
+        ? "ft"
+        : "yd²";
+  const pieces = weighed ? ` (${numpoint} piece(s))` : "";
+  const carried =
+    row.fitting == null
+      ? ""
+      : `, fitting ${row.fitting}, valve ${row.valve}, weight ${row.weight}`;
+  return `Track ${row.track} — ${row.geometry}, ${numpoint} point(s), width ${row.width ?? 0}, quan ${quan} ${unit}${pieces}, unit ${money(row.unitprice)}, total ${money(row.totalprice)}${carried}`;
+}
+
 /** What a Track row ends this run holding, in one line. */
 function describeComputedTrack(
   rec: ComputedTrackRecord,
@@ -3359,14 +3392,30 @@ function App() {
   }
 
   /** The two step 0 lines, from whichever side actually did the tidying. */
-  function showStep0(result: {
+  /** Step 0's line: the files this run is about to replace. */
+  function showFileCleanup(result: {
+    filesRemoved: number;
+    filesError?: string | null;
+  }) {
+    setFileCleanup(
+      result.filesError
+        ? { state: "error", text: `Step 0: GeoJSON files - ${result.filesError}.` }
+        : {
+            state: "done",
+            text: result.filesRemoved
+              ? `Step 0: Deleted ${result.filesRemoved} GeoJSON file(s) from the last run.`
+              : "Step 0: No GeoJSON files left from an earlier run.",
+          }
+    );
+  }
+
+  /** Step 7's line: the Date table, tidied once everything else is done. */
+  function showDateTidy(result: {
     removedDuplicates: number;
     duplicateDates: string[];
     removedOrphans: number;
     orphanDates: string[];
     dateError?: string | null;
-    filesRemoved: number;
-    filesError?: string | null;
   }) {
     const parts: string[] = [];
     if (result.removedDuplicates) {
@@ -3381,23 +3430,13 @@ function App() {
     }
     setDateCleanup(
       result.dateError
-        ? { state: "error", text: `Step 0: Date table - ${result.dateError}.` }
+        ? { state: "error", text: `Step 7: Date table - ${result.dateError}.` }
         : parts.length
-          ? { state: "done", text: `Step 0: Date table - ${parts.join("; ")}.` }
+          ? { state: "done", text: `Step 7: Date table - ${parts.join("; ")}.` }
           : {
               state: "done",
-              text: "Step 0: Date table holds one record per surveyed date.",
+              text: "Step 7: Date table holds one record per surveyed date.",
             }
-    );
-    setFileCleanup(
-      result.filesError
-        ? { state: "error", text: `Step 0: GeoJSON files - ${result.filesError}.` }
-        : {
-            state: "done",
-            text: result.filesRemoved
-              ? `Step 0: Deleted ${result.filesRemoved} GeoJSON file(s) from the last run.`
-              : "Step 0: No GeoJSON files left from an earlier run.",
-          }
     );
   }
 
@@ -3406,24 +3445,34 @@ function App() {
    * when it is reachable.
    */
   async function runBrowserStep0() {
-    setDateCleanup({
-      state: "running",
-      text: "Step 0: Checking the Date table against the points…",
-    });
-    const cleanup = await tidyDateRows();
     setFileCleanup({
       state: "running",
       text: "Step 0: Deleting the GeoJSON files from the last run…",
     });
     const files = await clearGeneratedGeoJson();
-    showStep0({
+    showFileCleanup({
+      filesRemoved: files.removed,
+      filesError: files.error ?? null,
+    });
+  }
+
+  /**
+   * Step 7 done here, for the fallback path only: the function does its own
+   * when it is reachable. Last, so the table is tidied against the run that
+   * has just finished.
+   */
+  async function runBrowserDateTidy() {
+    setDateCleanup({
+      state: "running",
+      text: "Step 7: Checking the Date table against the points…",
+    });
+    const cleanup = await tidyDateRows();
+    showDateTidy({
       removedDuplicates: cleanup.removedDuplicates,
       duplicateDates: cleanup.duplicateDates,
       removedOrphans: cleanup.removedOrphans,
       orphanDates: cleanup.orphanDates,
       dateError: cleanup.error ?? null,
-      filesRemoved: files.removed,
-      filesError: files.error ?? null,
     });
   }
 
@@ -3621,6 +3670,9 @@ function App() {
       status: "done",
       steps: [...fallbackSteps, tripStep, rollupStep],
     });
+
+    // Step 7, last: the Date table against the points this run used.
+    await runBrowserDateTidy();
   }
 
   /**
@@ -3777,18 +3829,20 @@ function App() {
 
     let usedFallback = false;
     try {
-      setDateCleanup({
-        state: "running",
-        text: "Step 0: Checking the Date table against the points…",
-      });
       setFileCleanup({
         state: "running",
         text: "Step 0: Deleting the GeoJSON files from the last run…",
       });
+      setDateCleanup({
+        state: "running",
+        text: "Step 7: Checking the Date table against the points…",
+      });
 
-      // Step 0 now belongs to the function, which does it with the rows it
-      // has already scanned. What comes back is only reported here; the
-      // browser repeats the work solely on the fallback path below.
+      // Both cleanups belong to the function, which does them with the rows
+      // it has already scanned - the files first, so step 4 does not delete
+      // its own, and the Date table last of all. What comes back is only
+      // reported here; the browser repeats the work solely on the fallback
+      // path below.
       const liveCall = await invokeComputeTracksLive();
       if (liveCall.unsupported) {
         usedFallback = true;
@@ -3812,14 +3866,16 @@ function App() {
           Array.isArray(v) ? v.map((x) => String(x)) : [];
         const text = (v: unknown) =>
           typeof v === "string" && v.trim() ? v : null;
-        showStep0({
+        showFileCleanup({
+          filesRemoved: num(parsed.filesRemoved),
+          filesError: text(parsed.filesError),
+        });
+        showDateTidy({
           removedDuplicates: num(parsed.dateDuplicatesRemoved),
           duplicateDates: list(parsed.dateDuplicateDates),
           removedOrphans: num(parsed.dateOrphansRemoved),
           orphanDates: list(parsed.dateOrphanDates),
           dateError: text(parsed.dateError),
-          filesRemoved: num(parsed.filesRemoved),
-          filesError: text(parsed.filesError),
         });
       }
 
@@ -3842,210 +3898,85 @@ function App() {
         return;
       }
 
-      // Fetch fresh Location01, TypeDetail (with live geometry/shape), and Track rows,
-      // and reconcile immediately if an older deployed Lambda produced stale geometry.
-      const [locRows, liveTypeDetails, backendTracks] = await Promise.all([
+      // The function has done every step. Read back what it wrote - the
+      // points for the map, the Track rows for the report - and report
+      // that, rather than working any of it out a second time here.
+      const [locRows, backendTracks] = await Promise.all([
         listAllModelRows((opts) => client.models.Location01.list(opts)),
-        fetchAllTypeDetailsLive(),
         fetchAllTracksLive(),
       ]);
       setLocations(locRows);
 
-      const verifiedPlan = evaluateTrackCompute(locRows, liveTypeDetails);
-      if (!verifiedPlan.ok) {
-        setComputeWindow({
-          open: true,
-          status: "error",
-          steps: [
-            { state: "error", text: "Step 0 failed validation:" },
-            ...verifiedPlan.errors.map((errText) => ({
-              state: "error" as const,
-              text: errText,
-            })),
-          ],
-        });
-        return;
-      }
-
-      const backendByTrack = new Map<number, TrackRow>();
-      for (const tr of backendTracks) {
-        if (typeof tr.track === "number") backendByTrack.set(tr.track, tr);
-      }
-
-      // Step 3 leaves a fitting track holding a count of pieces and step 6
-      // restates it in tons, so the figure to expect in the table is the
-      // restated one. Without this the check reads every run's own step 6
-      // as a stale Lambda and redoes the whole thing.
-      const restated = restatedByTrack(
-        locRows,
-        liveTypeDetails,
-        verifiedPlan.computedTracks
+      const sortedTracks = sortTrackRows(backendTracks);
+      setTrackRows((current) =>
+        areTrackRowsEqual(current, sortedTracks) ? current : sortedTracks
       );
 
-      const needsReconcile =
-        verifiedPlan.computedTracks.length !== backendByTrack.size ||
-        verifiedPlan.computedTracks.some((expected) => {
-          const actual = backendByTrack.get(expected.track);
-          if (!actual) return true;
-          const expectedQuan =
-            restated.get(expected.track)?.quan ?? expected.quan;
-          return (
-            actual.geometry !== expected.geometry ||
-            actual.numpoint !== expected.numpoint ||
-            Math.abs((actual.quan ?? 0) - expectedQuan) > 0.01 ||
-            Math.abs((actual.yd2 ?? 0) - expected.yd2) > 0.01
-          );
-        });
-
-      let pCount: number;
-      let lCount: number;
-      let aCount: number;
-      let tracksDone: number;
-
-      if (needsReconcile) {
-        if (verifiedPlan.locationLengthUpdates.length > 0) {
-          await Promise.all(
-            verifiedPlan.locationLengthUpdates.map((upd) =>
-              client.models.Location01.update({
-                id: upd.id,
-                length: upd.length,
-                ...(upd.station !== undefined ? { station: upd.station } : {}),
-              })
-            )
-          );
-        }
-        await upsertComputedTracksLive(
-          verifiedPlan.computedTracks,
-          backendTracks
-        );
-        await uploadComputedGeoJson(verifiedPlan);
-        await syncTrackRows();
-
-        pCount = verifiedPlan.pointGeoJson.features.length;
-        lCount = verifiedPlan.lineGeoJson.features.length;
-        aCount = verifiedPlan.areaGeoJson.features.length;
-        tracksDone = verifiedPlan.computedTracks.length;
-      } else {
-        const sortedTracks = sortTrackRows(backendTracks);
-        setTrackRows((current) =>
-          areTrackRowsEqual(current, sortedTracks) ? current : sortedTracks
-        );
-
-        const legacyCounts = (parsed.geoJsonCounts ?? {}) as Record<
-          string,
-          number
-        >;
-        pCount = Number(parsed.pointCount ?? legacyCounts.point ?? 0);
-        lCount = Number(parsed.lineCount ?? legacyCounts.line ?? 0);
-        aCount = Number(parsed.areaCount ?? legacyCounts.area ?? 0);
-        tracksDone = Number(parsed.tracksProcessed ?? 0);
-      }
-
+      const legacyCounts = (parsed.geoJsonCounts ?? {}) as Record<
+        string,
+        number
+      >;
+      const pCount = Number(parsed.pointCount ?? legacyCounts.point ?? 0);
+      const lCount = Number(parsed.lineCount ?? legacyCounts.line ?? 0);
+      const aCount = Number(parsed.areaCount ?? legacyCounts.area ?? 0);
+      const tracksDone = Number(parsed.tracksProcessed ?? 0);
       const ptsUpdated = Number(parsed.pointsUpdated ?? 0);
       const ms = Date.now() - startedAt;
 
       const mainSteps: typeof computeWindow.steps = [
-          {
-            state: "done",
-            text: `Step 0: Validated ${tracksDone} track(s).`,
-          },
-          {
-            state: "done",
-            text: `Step 1: Updated ${ptsUpdated} point length(s).`,
-          },
-          {
-            state: "done",
-            text: `Step 2–3: Computed ${tracksDone} Track row(s) (${ms} ms).`,
-            details: verifiedPlan.computedTracks.map((rec) =>
-              describeComputedTrack(rec, restated)
-            ),
-          },
-          {
-            state: "done",
-            text: `Step 4: Saved point.json (${pCount}), line.json (${lCount}), area.json (${aCount}).`,
-          },
+        { state: "done", text: `Step 0: Validated ${tracksDone} track(s).` },
+        {
+          state: "done",
+          text: `Step 1: Updated ${ptsUpdated} point length(s).`,
+        },
+        {
+          state: "done",
+          text: `Step 2–3: Computed ${tracksDone} Track row(s) (${ms} ms).`,
+          details: sortedTracks.map(describeTrackRow),
+        },
+        {
+          state: "done",
+          text: `Step 4: Saved point.json (${pCount}), line.json (${lCount}), area.json (${aCount}).`,
+        },
       ];
-      setComputeWindow({
-        open: true,
-        status: "running",
-        steps: [
-          ...mainSteps,
-          { state: "running", text: "Step 5: Building trips.json for the animation…" },
-        ],
-      });
-      // Steps 5 and 6 ran in the function too. They are only redone here
-      // when the browser had to redo the steps before them, since the
-      // files and tallies would then be built from numbers since replaced.
-      let tripStep: (typeof computeWindow.steps)[number];
-      let rollupStep: (typeof computeWindow.steps)[number];
 
-      if (needsReconcile) {
-        setComputeWindow({
-          open: true,
-          status: "running",
-          steps: [
-            ...mainSteps,
-            { state: "running", text: "Step 5: Rebuilding trips.json…" },
-          ],
-        });
-        tripStep = await runTripStep(locRows, liveTypeDetails);
-        setComputeWindow({
-          open: true,
-          status: "running",
-          steps: [
-            ...mainSteps,
-            tripStep,
-            {
-              state: "running",
-              text: "Step 6: Tallying point & area tasks into TypeDetail…",
-            },
-          ],
-        });
-        rollupStep = await runTypeDetailRollupStep(
-          locRows,
-          liveTypeDetails,
-          verifiedPlan.computedTracks
-        );
-      } else {
-        const tripsErr =
-          typeof parsed.tripsError === "string" && parsed.tripsError.trim()
-            ? parsed.tripsError
-            : null;
-        const tripCount = Number(parsed.tripCount ?? 0) || 0;
-        tripStep = tripsErr
-          ? { state: "error", text: `Step 5: trips.json - ${tripsErr}.` }
-          : {
-              state: "done",
-              text: `Step 5: Saved trips.json - ${tripCount} line track(s) for the animation.`,
-            };
+      const tripsErr =
+        typeof parsed.tripsError === "string" && parsed.tripsError.trim()
+          ? parsed.tripsError
+          : null;
+      const tripCount = Number(parsed.tripCount ?? 0) || 0;
+      const tripStep: (typeof computeWindow.steps)[number] = tripsErr
+        ? { state: "error", text: `Step 5: trips.json - ${tripsErr}.` }
+        : {
+            state: "done",
+            text: `Step 5: Saved trips.json - ${tripCount} line track(s) for the animation.`,
+          };
 
-        const tdErr =
-          typeof parsed.typeDetailError === "string" &&
-          parsed.typeDetailError.trim()
-            ? parsed.typeDetailError
-            : null;
-        const tdUpdated = Number(parsed.typeDetailUpdated ?? 0) || 0;
-        const tdPoint = Number(parsed.typeDetailPointTasks ?? 0) || 0;
-        const tdArea = Number(parsed.typeDetailAreaTasks ?? 0) || 0;
-        const tdTasks =
-          Number(parsed.typeDetailTasks ?? 0) || tdPoint + tdArea;
-        const tdDetails = Array.isArray(parsed.typeDetailDetails)
-          ? parsed.typeDetailDetails.map((x) => String(x))
-          : [];
-        rollupStep = tdErr
-          ? {
-              state: "error",
-              text: `Step 6: Could not write TypeDetail totals - ${tdErr}.`,
-              details: tdDetails,
-            }
-          : {
-              state: "done",
-              text: tdUpdated
-                ? `Step 6: Updated ${tdUpdated} of ${tdTasks} task(s) - quantity and price on every task, plus numberOfPoints on point tasks and areainSqYard on area tasks.`
-                : `Step 6: TypeDetail already current - ${tdTasks} task(s) checked (${tdPoint} point, ${tdArea} area).`,
-              details: tdDetails,
-            };
-      }
+      const tdErr =
+        typeof parsed.typeDetailError === "string" &&
+        parsed.typeDetailError.trim()
+          ? parsed.typeDetailError
+          : null;
+      const tdUpdated = Number(parsed.typeDetailUpdated ?? 0) || 0;
+      const tdPoint = Number(parsed.typeDetailPointTasks ?? 0) || 0;
+      const tdArea = Number(parsed.typeDetailAreaTasks ?? 0) || 0;
+      const tdTasks = Number(parsed.typeDetailTasks ?? 0) || tdPoint + tdArea;
+      const tdDetails = Array.isArray(parsed.typeDetailDetails)
+        ? parsed.typeDetailDetails.map((x) => String(x))
+        : [];
+      const rollupStep: (typeof computeWindow.steps)[number] = tdErr
+        ? {
+            state: "error",
+            text: `Step 6: Could not write TypeDetail totals - ${tdErr}.`,
+            details: tdDetails,
+          }
+        : {
+            state: "done",
+            text: tdUpdated
+              ? `Step 6: Updated ${tdUpdated} of ${tdTasks} task(s) - quantity and price on every task, plus numberOfPoints on point tasks and areainSqYard on area tasks.`
+              : `Step 6: TypeDetail already current - ${tdTasks} task(s) checked (${tdPoint} point, ${tdArea} area).`,
+            details: tdDetails,
+          };
 
       setComputeWindow({
         open: true,
@@ -4185,23 +4116,6 @@ function App() {
                   </button>
                 </div>
                 <ul className="compute-window__steps">
-                  {dateCleanup && (
-                    <li
-                      className={`compute-window__step compute-window__step--${dateCleanup.state}`}
-                    >
-                      <span
-                        className="compute-window__icon"
-                        aria-hidden="true"
-                      >
-                        {dateCleanup.state === "done"
-                          ? "✓"
-                          : dateCleanup.state === "error"
-                            ? "✗"
-                            : "⟳"}
-                      </span>
-                      <span>{dateCleanup.text}</span>
-                    </li>
-                  )}
                   {fileCleanup && (
                     <li
                       className={`compute-window__step compute-window__step--${fileCleanup.state}`}
@@ -4248,6 +4162,23 @@ function App() {
                       </div>
                     </li>
                   ))}
+                  {dateCleanup && (
+                    <li
+                      className={`compute-window__step compute-window__step--${dateCleanup.state}`}
+                    >
+                      <span
+                        className="compute-window__icon"
+                        aria-hidden="true"
+                      >
+                        {dateCleanup.state === "done"
+                          ? "✓"
+                          : dateCleanup.state === "error"
+                            ? "✗"
+                            : "⟳"}
+                      </span>
+                      <span>{dateCleanup.text}</span>
+                    </li>
+                  )}
                 </ul>
               </div>
             )}

@@ -277,22 +277,23 @@ export const handler = async () => {
     scanAll<ExistingTrackItem>(trackTable),
   ]);
 
-  // Step 0. The Date tidy only needs the points, so it runs alongside the
-  // clear-down; the clear must finish before step 4 writes, or this run's
-  // own files would be deleted again.
-  const [dateTidy, fileClear] = await Promise.all([
-    tidyDateTable(dateTable, locations),
-    clearGeneratedJson(bucketName),
-  ]);
+  // Step 0. Only the clear-down runs here, and it must finish before step 4
+  // writes or this run's own files would be deleted again. The Date tidy
+  // runs at the end instead, after step 6.
+  const fileClear = await clearGeneratedJson(bucketName);
 
   const step0 = {
-    dateDuplicatesRemoved: dateTidy.removedDuplicates,
-    dateDuplicateDates: dateTidy.duplicateDates,
-    dateOrphansRemoved: dateTidy.removedOrphans,
-    dateOrphanDates: dateTidy.orphanDates,
-    dateError: dateTidy.error ?? null,
     filesRemoved: fileClear.removed,
     filesError: fileClear.error ?? null,
+  };
+
+  /** Reported when the run stops before the Date tidy gets its turn. */
+  const noDateTidy = {
+    dateDuplicatesRemoved: 0,
+    dateDuplicateDates: [] as string[],
+    dateOrphansRemoved: 0,
+    dateOrphanDates: [] as string[],
+    dateError: null,
   };
 
   const plan = evaluateTrackCompute(locations, typeDetails);
@@ -307,6 +308,9 @@ export const handler = async () => {
       lineCount: 0,
       areaCount: 0,
       ...step0,
+      // The points did not survive validation, so the Date table is left
+      // exactly as it was rather than tidied against a run that failed.
+      ...noDateTidy,
       tripCount: 0,
       tripsError: null,
       typeDetailUpdated: 0,
@@ -599,8 +603,19 @@ export const handler = async () => {
 
   await runBatched(typeDetailWrites);
 
+  // Last of all: one Date record per surveyed date, and none for a date
+  // nothing was surveyed on. It runs here rather than first so the table is
+  // tidied against the run that has just finished, and so a run that fails
+  // earlier leaves the Date table alone.
+  const dateTidy = await tidyDateTable(dateTable, locations);
+
   return {
     ok: true,
+    dateDuplicatesRemoved: dateTidy.removedDuplicates,
+    dateDuplicateDates: dateTidy.duplicateDates,
+    dateOrphansRemoved: dateTidy.removedOrphans,
+    dateOrphanDates: dateTidy.orphanDates,
+    dateError: dateTidy.error ?? null,
     tracksProcessed: plan.computedTracks.length,
     pointsUpdated: plan.locationLengthUpdates.length,
     pointCount: plan.pointGeoJson.features.length,
