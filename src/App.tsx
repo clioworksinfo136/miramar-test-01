@@ -610,6 +610,32 @@ function inchesFromTypeText(text?: string | null): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
+/**
+ * Catalogue rows split by the nominal size their own text names, largest
+ * main first. A fitting is named for the main it fits - `20" FM 45 Degree
+ * Bend` - so this is what turns a flat list of them into one group per
+ * diameter. A row whose text names no size keeps its place in a group of
+ * its own at the end, rather than being dropped or guessed at.
+ */
+function groupTypesByDiameter(
+  rows: TypeDetailRow[]
+): Array<{ label: string; rows: TypeDetailRow[] }> {
+  const byInches = new Map<number | null, TypeDetailRow[]>();
+  for (const row of rows) {
+    const inches =
+      inchesFromTypeText(row.task) ?? inchesFromTypeText(typeLabel(row));
+    const found = byInches.get(inches);
+    if (found) found.push(row);
+    else byInches.set(inches, [row]);
+  }
+  return [...byInches.entries()]
+    .sort(([a], [b]) => (b ?? -1) - (a ?? -1))
+    .map(([inches, groupRows]) => ({
+      label: inches == null ? "Size not in the name" : `${inches}"`,
+      rows: groupRows,
+    }));
+}
+
 /** Whether a catalogue row, or the chosen category, is pipe. */
 function isPipeRow(row?: TypeDetailRow | null, category?: string): boolean {
   return (
@@ -4028,6 +4054,14 @@ function App() {
       )
     : typeDetails;
 
+  // Fittings come one per size per shape, so the flat list runs long and
+  // reads alike all the way down. Grouping them by the main they fit makes
+  // the size the first thing chosen. Other categories stay a plain list.
+  const typeGroups =
+    entry.category.trim().toLowerCase() === "fitting"
+      ? groupTypesByDiameter(visibleTypes)
+      : null;
+
   // A line type is billed by its run but measured as a strip, so the point
   // needs a width; point and area types do not, and the box stays hidden.
   const widthRequired =
@@ -4281,11 +4315,21 @@ function App() {
                     ? "Select a type…"
                     : "No types in this category"}
               </option>
-              {visibleTypes.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {typeLabel(row)}
-                </option>
-              ))}
+              {typeGroups
+                ? typeGroups.map((group) => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.rows.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {typeLabel(row)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))
+                : visibleTypes.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {typeLabel(row)}
+                    </option>
+                  ))}
             </select>
           </label>
           {widthRequired && (
