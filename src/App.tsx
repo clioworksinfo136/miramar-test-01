@@ -932,6 +932,28 @@ async function tidyDateRows(): Promise<{
   };
 }
 
+/**
+ * Categories whose work is measured as a strip - a run walked on the
+ * ground, widened by hand - whatever geometry their types carry. The
+ * pavement a crew measures along the road is one, by name.
+ */
+const WIDTH_BY_CATEGORY = new Set(["pavement-linear"]);
+
+/**
+ * Whether this point needs a width in feet: every line type, and every
+ * type in a category measured as a strip. One rule, so the box that asks
+ * for it and the check that insists on it cannot come apart.
+ */
+function widthNeeded(
+  typeGeometry: TrackGeometryKind | null,
+  category: string | null | undefined
+): boolean {
+  return (
+    typeGeometry === "line" ||
+    WIDTH_BY_CATEGORY.has((category ?? "").trim().toLowerCase())
+  );
+}
+
 /** The geometry a TypeDetail row resolves to, read as the compute reads it. */
 function geometryOfType(row?: TypeDetailRow | null): TrackGeometryKind | null {
   if (!row) return null;
@@ -2567,11 +2589,11 @@ function App() {
     const rawWidth = entry.width.trim();
     const parsedWidth = rawWidth === "" ? diameter : Number(rawWidth);
 
-    if (typeGeometry === "line") {
+    if (widthNeeded(typeGeometry, entry.category)) {
       if (parsedWidth == null) {
         setNotice({
           kind: "warn",
-          text: "Fill in Width first: a line type needs one.",
+          text: "Fill in Width first: this type is measured as a strip.",
         });
         return;
       }
@@ -4086,10 +4108,12 @@ function App() {
       : null;
 
   // A line type is billed by its run but measured as a strip, so the point
-  // needs a width; point and area types do not, and the box stays hidden.
-  const widthRequired =
-    geometryOfType(typeDetails.find((row) => row.id === entry.typeId)) ===
-    "line";
+  // needs a width; so does anything in a category measured that way. Point
+  // and area types elsewhere do not, and the box stays hidden.
+  const widthRequired = widthNeeded(
+    geometryOfType(typeDetails.find((row) => row.id === entry.typeId)),
+    entry.category
+  );
 
   const header = (
     <>
