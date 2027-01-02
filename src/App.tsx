@@ -5015,7 +5015,7 @@ function App() {
                 </thead>
                 <tbody>
                   {[...trackRows]
-                    .sort((a, b) => a.track - b.track)
+                    .sort((a, b) => b.track - a.track)
                     .map((row) => {
                       const td = taskByTrack.get(row.track);
                       return (
