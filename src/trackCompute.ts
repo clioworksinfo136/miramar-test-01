@@ -29,6 +29,9 @@ export interface ComputeTypeDetailInput {
   shape?: string | null;
   geometry?: string | null;
   unitPrice?: number | null;
+  /** What the task is paid in - LF, SY, EA, TON. It decides what a line
+   *  track's billable quantity is: its run, or the strip it covers. */
+  unitMeasure?: string | null;
   unitWeight?: number | null;
   /** Not used in the arithmetic: the map draws a point in its type's colour. */
   color?: string | null;
@@ -218,6 +221,21 @@ function tdCategory(td: ComputeTypeDetailInput): string {
 
 function tdUnitPrice(td: ComputeTypeDetailInput): number | null {
   return readNumberProp(td, "unitPrice", "unitprice", "unit-price", "unit_price");
+}
+
+/**
+ * Whether the task is paid by area rather than by the run. Most line items
+ * are priced per linear foot, but pavement measured along the road is
+ * priced per square yard, so its quantity is the strip, not the chain.
+ * Written loosely because the catalogue is typed by hand: SY, S.Y., SQ YD
+ * and "square yards" all mean the same thing.
+ */
+function tdBillsByArea(td: ComputeTypeDetailInput): boolean {
+  const unit = (readStringProp(td, "unitMeasure", "unitmeasure", "unit_measure") ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "");
+  return unit === "SY" || unit === "SQYD" || unit === "SQYDS" ||
+    unit === "SQUAREYARD" || unit === "SQUAREYARDS";
 }
 
 function tdUnitWeight(td: ComputeTypeDetailInput): number | null {
@@ -1061,15 +1079,19 @@ export function evaluateTrackCompute(
       ft2 = 0;
       yd2 = 0;
     } else if (geometry === "line") {
-      // A line item is billed by the run, not by the strip it covers: every
-      // line entry in the catalogue is priced per linear foot (FT / LF), so
-      // the quantity is the chain length. ft2 and yd2 still report the area
-      // that length times the average width covers, for reference only, and
-      // no longer decide the price - a track whose points carry no width is
-      // priced on its length rather than silently costing nothing.
-      quan = round2(totalLengthFt);
+      // A line track is walked as a chain and covers a strip: its run times
+      // the average width. Which of the two it is paid for is the task's own
+      // unit. Priced per linear foot - pipe, curb - the quantity is the run,
+      // and the area is reference only; a track whose points carry no width
+      // is then still priced on its length rather than costing nothing.
+      // Priced per square yard - pavement measured along the road - it is
+      // the strip, and the width the crew entered is what earns the money.
       ft2 = round2(totalLengthFt * avgWidth);
       yd2 = round2(ft2 / 9);
+      quan =
+        firstTypeDetail && tdBillsByArea(firstTypeDetail)
+          ? yd2
+          : round2(totalLengthFt);
     } else {
       const rawFt2 = polygonAreaFt2(rows);
       ft2 = round2(rawFt2);
