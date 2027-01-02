@@ -318,23 +318,25 @@ const TRIPS_ENDPOINT: string | undefined = (
   amplifyOutputs as { custom?: { tripPathApi?: { tripsEndpoint?: string } } }
 ).custom?.tripPathApi?.tripsEndpoint;
 
-/** The categories crews pick most, in the order they are laid: pipe, then
- *  the fittings and valves that go on it. Everything else follows A to Z. */
-const LEADING_CATEGORIES = ["pipe", "fitting", "valve"];
-
-function compareCategoryNames(
-  a: string | null | undefined,
-  b: string | null | undefined
-) {
-  const nameA = (a ?? "").trim();
-  const nameB = (b ?? "").trim();
-  const rank = (name: string) => {
-    const index = LEADING_CATEGORIES.indexOf(name.toLowerCase());
-    return index === -1 ? LEADING_CATEGORIES.length : index;
-  };
+/**
+ * Categories in the order the Category table itself gives, by its `rank`.
+ * The order used to be written in here, which meant editing the app to
+ * change it; it is the catalogue's to decide, beside the categories.
+ *
+ * A row with no rank sorts after every ranked one, by name, so a category
+ * added without one lands at the end rather than jumping to the front on a
+ * missing value.
+ */
+function compareCategories(a: CategoryRow, b: CategoryRow) {
+  const rank = (row: CategoryRow) =>
+    typeof row.rank === "number" ? row.rank : Number.POSITIVE_INFINITY;
   return (
-    rank(nameA) - rank(nameB) ||
-    nameA.localeCompare(nameB, undefined, { sensitivity: "base" })
+    rank(a) - rank(b) ||
+    (a.category ?? "")
+      .trim()
+      .localeCompare((b.category ?? "").trim(), undefined, {
+        sensitivity: "base",
+      })
   );
 }
 type WorkforceRow = Schema["ContractorWorkforce"]["type"];
@@ -1800,7 +1802,7 @@ function App() {
             seen.add(name);
             return true;
           })
-          .sort((a, b) => compareCategoryNames(a.category, b.category));
+          .sort(compareCategories);
         setCategories(rows);
       });
 
