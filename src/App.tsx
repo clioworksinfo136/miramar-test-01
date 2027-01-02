@@ -1092,7 +1092,7 @@ function App() {
   const rulerButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const [activeTab, setActiveTab] = useState<
-    "map" | "history" | "date" | "equipment" | "track"
+    "map" | "history" | "date" | "equipment" | "track" | "tracklist"
   >("map");
   const [dateRows, setDateRows] = useState<DateRow[]>([]);
   const [equipmentRows, setEquipmentRows] = useState<EquipmentRow[]>([]);
@@ -2024,12 +2024,33 @@ function App() {
     };
   }, [syncTrackRows]);
 
+  const showingTracks = activeTab === "track" || activeTab === "tracklist";
+
+  /**
+   * The task each track belongs to. A Track row does not record it - the
+   * link lives in the points, where a track's task is whichever of them
+   * sets its shape, fittings and valves riding on the run not counting.
+   * That rule is the computation's own, so the same function answers it
+   * here and the list shows the task a track was actually credited to.
+   */
+  const taskByTrack = useMemo(() => {
+    const out = new Map<number, TypeDetailRow>();
+    if (!locations.length || !typeDetails.length) return out;
+    const byId = new Map(typeDetails.map((row) => [row.id, row]));
+    for (const rec of evaluateTrackCompute(locations, typeDetails)
+      .computedTracks) {
+      const td = rec.typeDetailId ? byId.get(rec.typeDetailId) : undefined;
+      if (td) out.set(rec.track, td);
+    }
+    return out;
+  }, [locations, typeDetails]);
+
   useEffect(() => {
-    if (activeTab === "track") {
+    if (showingTracks) {
       void syncTrackRows();
     }
 
-    const intervalMs = activeTab === "track" ? 2500 : 10000;
+    const intervalMs = showingTracks ? 2500 : 10000;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         void syncTrackRows();
@@ -2037,7 +2058,7 @@ function App() {
     }, intervalMs);
 
     return () => window.clearInterval(timer);
-  }, [activeTab, syncTrackRows]);
+  }, [showingTracks, syncTrackRows]);
 
   // Feed the Location01 layer. Rows without coordinates are left out rather
   // than drawn at (0, 0) in the Gulf of Guinea.
@@ -4406,6 +4427,17 @@ function App() {
         >
           Track
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "tracklist"}
+          className={`page__tab${
+            activeTab === "tracklist" ? " is-active" : ""
+          }`}
+          onClick={() => setActiveTab("tracklist")}
+        >
+          Track List
+        </button>
       </div>
     </>
   );
@@ -4963,6 +4995,39 @@ function App() {
                   </table>
                 );
               })()}
+            </div>
+          )}
+        </div>
+      )}
+      {activeTab === "tracklist" && (
+        <div className="date-tab" role="tabpanel">
+          {trackRows.length === 0 ? (
+            <p className="date-tab__empty">No Track records yet.</p>
+          ) : (
+            <div className="date-tab__scroll">
+              <table className="date-tab__table">
+                <thead>
+                  <tr>
+                    <th>track</th>
+                    <th>task#</th>
+                    <th>task</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...trackRows]
+                    .sort((a, b) => a.track - b.track)
+                    .map((row) => {
+                      const td = taskByTrack.get(row.track);
+                      return (
+                        <tr key={row.id}>
+                          <td>{row.track}</td>
+                          <td>{(td?.taskNumber ?? "").trim() || "\u2014"}</td>
+                          <td>{(td?.task ?? "").trim() || "\u2014"}</td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
